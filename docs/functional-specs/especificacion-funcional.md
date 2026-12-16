@@ -26,9 +26,46 @@ El MVP priorizará la utilidad, simplicidad y facilidad de navegación.
 ## 3. Módulos principales
 
 ### 3.1. Inicio
-- Experiencia de inicio mixta.
-- Acceso a los principales módulos.
-- Presentación de contenido y propuestas relevantes.
+
+La pantalla de Inicio será el punto central de acceso a FORMO. Tendrá una organización por secciones y tarjetas, incorporando un feed vertical de publicaciones.
+
+**Estructura de la pantalla:**
+
+1. **Encabezado**
+   - Identidad visual de FORMO.
+   - Acceso al perfil.
+   - Buscador general.
+
+2. **Accesos rápidos**
+   - Mercado.
+   - Eventos.
+   - Asistente.
+
+3. **Eventos destacados**
+   - Presentación de actividades relevantes.
+   - Acceso al detalle de cada evento.
+   - Acceso al listado completo.
+
+4. **Comercios recomendados**
+   - Presentación de negocios locales.
+   - Acceso a sus perfiles o información.
+
+5. **Novedades de la comunidad**
+   - Publicaciones de usuarios.
+   - Publicaciones de comercios.
+   - Contenido de organizadores.
+
+**Navegación inferior:**
+
+- Inicio.
+- Mercado.
+- Eventos.
+- Mensajes.
+- Perfil.
+
+El asistente estará disponible desde Inicio mediante un acceso rápido.
+
+**Criterio de diseño:** priorizar una interfaz moderna, organizada, visual y sencilla de utilizar, evitando una experiencia basada exclusivamente en un feed social.
 
 ### 3.2. Mercado
 - Orientación hacia comercios y negocios.
