@@ -20,6 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import FormoLogo from '@/components/formo-logo';
 import { Brand, Colors, Radius, Spacing } from '@/constants/theme';
 import { getMyServices } from '@/data/service-store';
+import { useAuth } from '@/contexts/auth-context';
 
 const STORAGE_KEY = '@formo/user_profile';
 const COLORS = Colors.light;
@@ -39,6 +40,13 @@ const INITIAL_PROFILE: UserProfile = {
 };
 
 export default function ProfileScreen() {
+  const {
+    user,
+    isAuthenticated,
+    loading: authLoading,
+    logout,
+  } = useAuth();
+
   const [profile, setProfile] = useState<UserProfile>(INITIAL_PROFILE);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -81,6 +89,7 @@ export default function ProfileScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      setLoadingServices(true);
       loadServiceCount();
     }, [loadServiceCount]),
   );
@@ -90,6 +99,61 @@ export default function ProfileScreen() {
       ...current,
       [field]: value,
     }));
+  };
+
+  const requireAccount = (action: string) => {
+    if (isAuthenticated) {
+      return true;
+    }
+
+    Alert.alert(
+      'Necesitás una cuenta',
+      `Para ${action}, creá una cuenta o iniciá sesión en FORMO.`,
+      [
+        {
+          text: 'Cancelar',
+          style: 'cancel',
+        },
+        {
+          text: 'Iniciar sesión',
+          onPress: () => router.push('/login'),
+        },
+        {
+          text: 'Crear cuenta',
+          onPress: () => router.push('/register'),
+        },
+      ],
+    );
+
+    return false;
+  };
+
+  const handleLogout = () => {
+    Alert.alert(
+      'Cerrar sesión',
+      '¿Querés cerrar tu sesión actual?',
+      [
+        {
+          text: 'Cancelar',
+          style: 'cancel',
+        },
+        {
+          text: 'Cerrar sesión',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await logout();
+              router.replace('/');
+            } catch {
+              Alert.alert(
+                'Error',
+                'No se pudo cerrar la sesión.',
+              );
+            }
+          },
+        },
+      ],
+    );
   };
 
   const saveProfile = async () => {
@@ -119,9 +183,15 @@ export default function ProfileScreen() {
 
       setProfile(updatedProfile);
 
-      Alert.alert('Perfil actualizado', 'Tus datos fueron guardados.');
+      Alert.alert(
+        'Perfil actualizado',
+        'Tus datos fueron guardados.',
+      );
     } catch {
-      Alert.alert('Error', 'No se pudieron guardar los cambios.');
+      Alert.alert(
+        'Error',
+        'No se pudieron guardar los cambios.',
+      );
     } finally {
       setSaving(false);
     }
@@ -137,19 +207,27 @@ export default function ProfileScreen() {
         .toUpperCase()
     : 'F';
 
-  if (loading) {
+  if (loading || authLoading) {
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
-          <Text style={styles.loadingText}>Cargando perfil...</Text>
+          <ActivityIndicator
+            size="large"
+            color={COLORS.primary}
+          />
+          <Text style={styles.loadingText}>
+            Cargando perfil...
+          </Text>
         </View>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView
+      style={styles.safeArea}
+      edges={['top']}
+    >
       <KeyboardAvoidingView
         style={styles.keyboard}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -161,6 +239,7 @@ export default function ProfileScreen() {
         >
           <View style={styles.header}>
             <FormoLogo size={37} />
+
             <View style={styles.headerIcon}>
               <Ionicons
                 name="settings-outline"
@@ -171,32 +250,64 @@ export default function ProfileScreen() {
           </View>
 
           <View style={styles.intro}>
-            <Text style={styles.eyebrow}>TU ESPACIO PERSONAL</Text>
-            <Text style={styles.title}>Mi perfil</Text>
+            <Text style={styles.eyebrow}>
+              TU ESPACIO PERSONAL
+            </Text>
+
+            <Text style={styles.title}>
+              Mi perfil
+            </Text>
+
             <Text style={styles.subtitle}>
               Administrá tu información y tu actividad en FORMO.
             </Text>
           </View>
 
+          {/* PERFIL PERSONAL */}
+
           <View style={styles.profileCard}>
             <View style={styles.profileCardTop}>
               <View style={styles.avatar}>
-                <Text style={styles.avatarText}>{initials}</Text>
-                <View style={styles.avatarStatus} />
+                <Text style={styles.avatarText}>
+                  {initials}
+                </Text>
+
+                <View
+                  style={[
+                    styles.avatarStatus,
+                    !isAuthenticated && styles.guestStatus,
+                  ]}
+                />
               </View>
 
-              <View style={styles.memberBadge}>
+              <View
+                style={[
+                  styles.memberBadge,
+                  !isAuthenticated && styles.guestBadge,
+                ]}
+              >
                 <Ionicons
-                  name="checkmark-circle"
+                  name={
+                    isAuthenticated
+                      ? 'checkmark-circle'
+                      : 'person-outline'
+                  }
                   size={13}
                   color={Brand.turquoise}
                 />
-                <Text style={styles.memberBadgeText}>COMUNIDAD FORMO</Text>
+
+                <Text style={styles.memberBadgeText}>
+                  {isAuthenticated
+                    ? 'CIUDADANO REGISTRADO'
+                    : 'INVITADO'}
+                </Text>
               </View>
             </View>
 
             <Text style={styles.profileName}>
-              {profile.name.trim() || 'Tu nombre'}
+              {profile.name.trim() ||
+                user?.user_metadata?.full_name ||
+                'Tu nombre'}
             </Text>
 
             <View style={styles.locationRow}>
@@ -205,13 +316,17 @@ export default function ProfileScreen() {
                 size={15}
                 color={COLORS.textSecondary}
               />
+
               <Text style={styles.profileLocation}>
                 {profile.location || 'Agregá tu ubicación'}
               </Text>
             </View>
 
             {profile.bio.trim().length > 0 && (
-              <Text style={styles.profileBio} numberOfLines={3}>
+              <Text
+                style={styles.profileBio}
+                numberOfLines={3}
+              >
                 {profile.bio}
               </Text>
             )}
@@ -221,28 +336,117 @@ export default function ProfileScreen() {
                 <Text style={styles.statNumber}>
                   {loadingServices ? '...' : serviceCount}
                 </Text>
-                <Text style={styles.statLabel}>Servicios publicados</Text>
+
+                <Text style={styles.statLabel}>
+                  Servicios publicados
+                </Text>
               </View>
+
               <View style={styles.statDivider} />
+
               <View style={styles.statItem}>
                 <Ionicons
                   name="people-outline"
                   size={20}
                   color={Brand.turquoise}
                 />
-                <Text style={styles.statLabel}>Talento local</Text>
+
+                <Text style={styles.statLabel}>
+                  Talento local
+                </Text>
               </View>
             </View>
           </View>
 
+          {/* ESTADO DE LA CUENTA */}
+
+          <View style={styles.accountCard}>
+            <View style={styles.accountHeader}>
+              <View style={styles.accountIcon}>
+                <Ionicons
+                  name={
+                    isAuthenticated
+                      ? 'shield-checkmark-outline'
+                      : 'person-circle-outline'
+                  }
+                  size={23}
+                  color={COLORS.primary}
+                />
+              </View>
+
+              <View style={styles.accountHeaderInfo}>
+                <Text style={styles.accountTitle}>
+                  {isAuthenticated
+                    ? 'Tu cuenta FORMO'
+                    : 'Estás usando FORMO como invitado'}
+                </Text>
+
+                <Text style={styles.accountDescription}>
+                  {isAuthenticated
+                    ? user?.email || 'Cuenta registrada'
+                    : 'Explorá la comunidad y descubrí servicios. Creá una cuenta para acceder a todas las funciones.'}
+                </Text>
+              </View>
+            </View>
+
+            {!isAuthenticated ? (
+              <>
+                <Pressable
+                  style={styles.accountPrimaryButton}
+                  onPress={() => router.push('/register')}
+                >
+                  <Ionicons
+                    name="person-add-outline"
+                    size={18}
+                    color={Brand.white}
+                  />
+
+                  <Text style={styles.accountPrimaryText}>
+                    Crear cuenta
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  style={styles.accountSecondaryButton}
+                  onPress={() => router.push('/login')}
+                >
+                  <Text style={styles.accountSecondaryText}>
+                    Ya tengo una cuenta · Iniciar sesión
+                  </Text>
+                </Pressable>
+              </>
+            ) : (
+              <Pressable
+                style={styles.logoutButton}
+                onPress={handleLogout}
+              >
+                <Ionicons
+                  name="log-out-outline"
+                  size={18}
+                  color={COLORS.danger}
+                />
+
+                <Text style={styles.logoutButtonText}>
+                  Cerrar sesión
+                </Text>
+              </Pressable>
+            )}
+          </View>
+
+          {/* ACTIVIDAD */}
+
           <View style={styles.quickSection}>
             <View style={styles.sectionHeader}>
               <View>
-                <Text style={styles.sectionTitle}>Mi actividad</Text>
+                <Text style={styles.sectionTitle}>
+                  Mi actividad
+                </Text>
+
                 <Text style={styles.sectionSubtitle}>
                   Tus herramientas y publicaciones.
                 </Text>
               </View>
+
               <Ionicons
                 name="grid-outline"
                 size={21}
@@ -252,7 +456,11 @@ export default function ProfileScreen() {
 
             <Pressable
               style={styles.myServicesCard}
-              onPress={() => router.push('/my-services' as never)}
+              onPress={() => {
+                if (requireAccount('administrar tus servicios')) {
+                  router.push('/my-services' as never);
+                }
+              }}
             >
               <View style={styles.quickIcon}>
                 <Ionicons
@@ -263,7 +471,10 @@ export default function ProfileScreen() {
               </View>
 
               <View style={styles.quickInfo}>
-                <Text style={styles.quickTitle}>Mis servicios</Text>
+                <Text style={styles.quickTitle}>
+                  Mis servicios
+                </Text>
+
                 <Text style={styles.quickDescription}>
                   Administrá tus publicaciones.
                 </Text>
@@ -288,18 +499,30 @@ export default function ProfileScreen() {
                 label="Explorar"
                 onPress={() => router.push('/explore')}
               />
+
               <Shortcut
                 icon="add-circle-outline"
                 label="Publicar"
-                onPress={() => router.push('/publish')}
+                onPress={() => {
+                  if (requireAccount('publicar servicios')) {
+                    router.push('/publish');
+                  }
+                }}
               />
+
               <Shortcut
                 icon="chatbubble-outline"
                 label="Mensajes"
-                onPress={() => router.push('/messages')}
+                onPress={() => {
+                  if (requireAccount('enviar mensajes')) {
+                    router.push('/messages');
+                  }
+                }}
               />
             </View>
           </View>
+
+          {/* INFORMACIÓN PERSONAL */}
 
           <View style={styles.formCard}>
             <View style={styles.formHeader}>
@@ -310,10 +533,12 @@ export default function ProfileScreen() {
                   color={COLORS.primary}
                 />
               </View>
+
               <View style={styles.formHeaderText}>
                 <Text style={styles.sectionTitle}>
                   Información personal
                 </Text>
+
                 <Text style={styles.sectionSubtitle}>
                   Mantené tus datos actualizados.
                 </Text>
@@ -348,7 +573,10 @@ export default function ProfileScreen() {
               maxLength={80}
             />
 
-            <Text style={styles.label}>Sobre mí</Text>
+            <Text style={styles.label}>
+              Sobre mí
+            </Text>
+
             <TextInput
               style={[styles.input, styles.bioInput]}
               placeholder="Contanos un poco sobre vos, tu experiencia y tus intereses..."
@@ -381,6 +609,7 @@ export default function ProfileScreen() {
                     size={19}
                     color={Brand.white}
                   />
+
                   <Text style={styles.saveButtonText}>
                     Guardar cambios
                   </Text>
@@ -389,11 +618,15 @@ export default function ProfileScreen() {
             </Pressable>
           </View>
 
+          {/* PIE */}
+
           <View style={styles.footerCard}>
             <FormoLogo size={27} />
+
             <Text style={styles.footer}>
               Conectando personas y servicios de nuestra ciudad.
             </Text>
+
             <Text style={styles.version}>
               Red local de servicios · Formosa
             </Text>
@@ -414,13 +647,19 @@ function Shortcut({
   onPress: () => void;
 }) {
   return (
-    <Pressable style={styles.shortcutCard} onPress={onPress}>
+    <Pressable
+      style={styles.shortcutCard}
+      onPress={onPress}
+    >
       <Ionicons
         name={icon}
         size={23}
         color={COLORS.primary}
       />
-      <Text style={styles.shortcutText}>{label}</Text>
+
+      <Text style={styles.shortcutText}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -444,13 +683,17 @@ function FormField({
 }) {
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
+      <Text style={styles.label}>
+        {label}
+      </Text>
+
       <View style={styles.inputContainer}>
         <Ionicons
           name={icon}
           size={18}
           color={COLORS.textSecondary}
         />
+
         <TextInput
           style={styles.inputInline}
           placeholder={placeholder}
@@ -550,6 +793,9 @@ const styles = StyleSheet.create({
     right: -2,
     bottom: 1,
   },
+  guestStatus: {
+    backgroundColor: '#F59E0B',
+  },
   memberBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -558,6 +804,9 @@ const styles = StyleSheet.create({
     borderRadius: Radius.full,
     paddingHorizontal: 10,
     paddingVertical: 7,
+  },
+  guestBadge: {
+    backgroundColor: '#FFF5E5',
   },
   memberBadgeText: {
     fontSize: 9,
@@ -614,6 +863,88 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: COLORS.textSecondary,
     marginTop: 3,
+  },
+  accountCard: {
+    backgroundColor: Brand.white,
+    borderRadius: Radius.large,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 18,
+    marginTop: 18,
+  },
+  accountHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  accountIcon: {
+    width: 45,
+    height: 45,
+    borderRadius: 14,
+    backgroundColor: COLORS.backgroundSelected,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  accountHeaderInfo: {
+    flex: 1,
+  },
+  accountTitle: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: COLORS.text,
+  },
+  accountDescription: {
+    fontSize: 12,
+    lineHeight: 19,
+    color: COLORS.textSecondary,
+    marginTop: 5,
+  },
+  accountPrimaryButton: {
+    backgroundColor: COLORS.primary,
+    borderRadius: Radius.medium,
+    minHeight: 51,
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 17,
+  },
+  accountPrimaryText: {
+    color: Brand.white,
+    fontWeight: '800',
+    fontSize: 14,
+  },
+  accountSecondaryButton: {
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: Radius.medium,
+    minHeight: 48,
+    padding: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 10,
+  },
+  accountSecondaryText: {
+    color: COLORS.primary,
+    fontWeight: '800',
+    fontSize: 13,
+  },
+  logoutButton: {
+    borderWidth: 1,
+    borderColor: '#F2DADA',
+    borderRadius: Radius.medium,
+    minHeight: 48,
+    padding: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 16,
+  },
+  logoutButtonText: {
+    color: COLORS.danger,
+    fontWeight: '800',
+    fontSize: 13,
   },
   quickSection: {
     marginTop: 27,

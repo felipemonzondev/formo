@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { AuthProvider } from '@/contexts/auth-context';
 import { Colors } from '@/constants/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -24,28 +25,30 @@ const FormoTheme = {
 export default function RootLayout() {
   return (
     <ThemeProvider value={FormoTheme}>
-      <StatusBar style="dark" />
+      <AuthProvider>
+        <StatusBar style="dark" />
 
-      <AnimatedSplashOverlay />
+        <AnimatedSplashOverlay />
 
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: {
-            backgroundColor: Colors.light.background,
-          },
-          animation: 'slide_from_right',
-          gestureEnabled: true,
-        }}
-      >
-        <Stack.Screen name="index" />
-        <Stack.Screen name="onboarding" />
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="my-services" />
-        <Stack.Screen name="service/[id]" />
-        <Stack.Screen name="edit-service/[id]" />
-        <Stack.Screen name="chat/[id]" />
-      </Stack>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: {
+              backgroundColor: Colors.light.background,
+            },
+            animation: 'slide_from_right',
+            gestureEnabled: true,
+          }}
+        >
+          <Stack.Screen name="index" />
+          <Stack.Screen name="onboarding" />
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="my-services" />
+          <Stack.Screen name="service/[id]" />
+          <Stack.Screen name="edit-service/[id]" />
+          <Stack.Screen name="chat/[id]" />
+        </Stack>
+      </AuthProvider>
     </ThemeProvider>
   );
 }

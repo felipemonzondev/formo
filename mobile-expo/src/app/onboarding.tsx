@@ -11,10 +11,10 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -494,7 +494,7 @@ export default function OnboardingScreen() {
       });
 
       finishTimer.current = setTimeout(() => {
-        router.replace('/(tabs)');
+        router.replace('/');
       }, 950);
     } catch {
       setIsFinishing(false);
