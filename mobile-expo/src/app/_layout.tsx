@@ -38,6 +38,8 @@ export default function RootLayout() {
           gestureEnabled: true,
         }}
       >
+        <Stack.Screen name="index" />
+        <Stack.Screen name="onboarding" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="my-services" />
         <Stack.Screen name="service/[id]" />
