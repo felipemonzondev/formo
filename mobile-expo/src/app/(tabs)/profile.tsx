@@ -17,20 +17,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
+import FormoLogo from '@/components/formo-logo';
+import { Brand, Colors, Radius, Spacing } from '@/constants/theme';
 import { getMyServices } from '@/data/service-store';
 
 const STORAGE_KEY = '@formo/user_profile';
-
-const COLORS = {
-  primary: '#6654D9',
-  background: '#F7F7FC',
-  white: '#FFFFFF',
-  text: '#202033',
-  muted: '#85859A',
-  border: '#ECECF3',
-  accent: '#F0EDFF',
-  green: '#229B68',
-};
+const COLORS = Colors.light;
 
 type UserProfile = {
   name: string;
@@ -168,15 +160,39 @@ export default function ProfileScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
+            <FormoLogo size={37} />
+            <View style={styles.headerIcon}>
+              <Ionicons
+                name="settings-outline"
+                size={20}
+                color={COLORS.primary}
+              />
+            </View>
+          </View>
+
+          <View style={styles.intro}>
+            <Text style={styles.eyebrow}>TU ESPACIO PERSONAL</Text>
             <Text style={styles.title}>Mi perfil</Text>
             <Text style={styles.subtitle}>
-              Administrá tu información en FORMO.
+              Administrá tu información y tu actividad en FORMO.
             </Text>
           </View>
 
           <View style={styles.profileCard}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{initials}</Text>
+            <View style={styles.profileCardTop}>
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>{initials}</Text>
+                <View style={styles.avatarStatus} />
+              </View>
+
+              <View style={styles.memberBadge}>
+                <Ionicons
+                  name="checkmark-circle"
+                  size={13}
+                  color={Brand.turquoise}
+                />
+                <Text style={styles.memberBadgeText}>COMUNIDAD FORMO</Text>
+              </View>
             </View>
 
             <Text style={styles.profileName}>
@@ -187,18 +203,18 @@ export default function ProfileScreen() {
               <Ionicons
                 name="location-outline"
                 size={15}
-                color={COLORS.muted}
+                color={COLORS.textSecondary}
               />
               <Text style={styles.profileLocation}>
                 {profile.location || 'Agregá tu ubicación'}
               </Text>
             </View>
 
-            <View style={styles.memberBadge}>
-              <Text style={styles.memberBadgeText}>
-                COMUNIDAD FORMO
+            {profile.bio.trim().length > 0 && (
+              <Text style={styles.profileBio} numberOfLines={3}>
+                {profile.bio}
               </Text>
-            </View>
+            )}
 
             <View style={styles.statsContainer}>
               <View style={styles.statItem}>
@@ -207,11 +223,32 @@ export default function ProfileScreen() {
                 </Text>
                 <Text style={styles.statLabel}>Servicios publicados</Text>
               </View>
+              <View style={styles.statDivider} />
+              <View style={styles.statItem}>
+                <Ionicons
+                  name="people-outline"
+                  size={20}
+                  color={Brand.turquoise}
+                />
+                <Text style={styles.statLabel}>Talento local</Text>
+              </View>
             </View>
           </View>
 
           <View style={styles.quickSection}>
-            <Text style={styles.sectionTitle}>Mi actividad</Text>
+            <View style={styles.sectionHeader}>
+              <View>
+                <Text style={styles.sectionTitle}>Mi actividad</Text>
+                <Text style={styles.sectionSubtitle}>
+                  Tus herramientas y publicaciones.
+                </Text>
+              </View>
+              <Ionicons
+                name="grid-outline"
+                size={21}
+                color={COLORS.primary}
+              />
+            </View>
 
             <Pressable
               style={styles.myServicesCard}
@@ -241,103 +278,81 @@ export default function ProfileScreen() {
               <Ionicons
                 name="chevron-forward"
                 size={19}
-                color={COLORS.muted}
+                color={COLORS.textSecondary}
               />
             </Pressable>
 
             <View style={styles.shortcuts}>
-              <Pressable
-                style={styles.shortcutCard}
+              <Shortcut
+                icon="search-outline"
+                label="Explorar"
                 onPress={() => router.push('/explore')}
-              >
-                <Ionicons
-                  name="search-outline"
-                  size={23}
-                  color={COLORS.primary}
-                />
-                <Text style={styles.shortcutText}>Explorar</Text>
-              </Pressable>
-
-              <Pressable
-                style={styles.shortcutCard}
+              />
+              <Shortcut
+                icon="add-circle-outline"
+                label="Publicar"
                 onPress={() => router.push('/publish')}
-              >
-                <Ionicons
-                  name="add-circle-outline"
-                  size={23}
-                  color={COLORS.primary}
-                />
-                <Text style={styles.shortcutText}>Publicar</Text>
-              </Pressable>
-
-              <Pressable
-                style={styles.shortcutCard}
+              />
+              <Shortcut
+                icon="chatbubble-outline"
+                label="Mensajes"
                 onPress={() => router.push('/messages')}
-              >
-                <Ionicons
-                  name="chatbubble-outline"
-                  size={23}
-                  color={COLORS.primary}
-                />
-                <Text style={styles.shortcutText}>Mensajes</Text>
-              </Pressable>
+              />
             </View>
           </View>
 
           <View style={styles.formCard}>
             <View style={styles.formHeader}>
-              <View>
+              <View style={styles.formHeaderIcon}>
+                <Ionicons
+                  name="person-outline"
+                  size={20}
+                  color={COLORS.primary}
+                />
+              </View>
+              <View style={styles.formHeaderText}>
                 <Text style={styles.sectionTitle}>
                   Información personal
                 </Text>
-                <Text style={styles.formSubtitle}>
-                  Estos datos forman parte de tu perfil.
+                <Text style={styles.sectionSubtitle}>
+                  Mantené tus datos actualizados.
                 </Text>
               </View>
-
-              <Ionicons
-                name="person-circle-outline"
-                size={27}
-                color={COLORS.primary}
-              />
             </View>
 
-            <Text style={styles.label}>Nombre y apellido *</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Ej: Juan Pérez"
-              placeholderTextColor={COLORS.muted}
+            <FormField
+              label="Nombre y apellido"
+              placeholder="Ej. Juan Pérez"
               value={profile.name}
               onChangeText={(value) => updateField('name', value)}
+              icon="person-outline"
               maxLength={60}
             />
 
-            <Text style={styles.label}>Teléfono de contacto</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Ej: 3704 123456"
-              placeholderTextColor={COLORS.muted}
+            <FormField
+              label="Teléfono de contacto"
+              placeholder="Ej. 3704 123456"
               value={profile.phone}
               onChangeText={(value) => updateField('phone', value)}
+              icon="call-outline"
               keyboardType="phone-pad"
               maxLength={25}
             />
 
-            <Text style={styles.label}>Ubicación</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Ej: Formosa Capital"
-              placeholderTextColor={COLORS.muted}
+            <FormField
+              label="Ubicación"
+              placeholder="Ej. Formosa Capital"
               value={profile.location}
               onChangeText={(value) => updateField('location', value)}
+              icon="location-outline"
               maxLength={80}
             />
 
             <Text style={styles.label}>Sobre mí</Text>
             <TextInput
               style={[styles.input, styles.bioInput]}
-              placeholder="Contanos un poco sobre vos..."
-              placeholderTextColor={COLORS.muted}
+              placeholder="Contanos un poco sobre vos, tu experiencia y tus intereses..."
+              placeholderTextColor={COLORS.textSecondary}
               value={profile.bio}
               onChangeText={(value) => updateField('bio', value)}
               multiline
@@ -358,13 +373,13 @@ export default function ProfileScreen() {
               disabled={saving}
             >
               {saving ? (
-                <ActivityIndicator color={COLORS.white} />
+                <ActivityIndicator color={Brand.white} />
               ) : (
                 <>
                   <Ionicons
                     name="checkmark-circle-outline"
                     size={19}
-                    color={COLORS.white}
+                    color={Brand.white}
                   />
                   <Text style={styles.saveButtonText}>
                     Guardar cambios
@@ -375,15 +390,78 @@ export default function ProfileScreen() {
           </View>
 
           <View style={styles.footerCard}>
-            <Text style={styles.footerTitle}>FORMO</Text>
+            <FormoLogo size={27} />
             <Text style={styles.footer}>
               Conectando personas y servicios de nuestra ciudad.
             </Text>
-            <Text style={styles.version}>Red local de servicios · Formosa</Text>
+            <Text style={styles.version}>
+              Red local de servicios · Formosa
+            </Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+function Shortcut({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable style={styles.shortcutCard} onPress={onPress}>
+      <Ionicons
+        name={icon}
+        size={23}
+        color={COLORS.primary}
+      />
+      <Text style={styles.shortcutText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function FormField({
+  label,
+  placeholder,
+  value,
+  onChangeText,
+  icon,
+  maxLength,
+  keyboardType,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChangeText: (value: string) => void;
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  maxLength: number;
+  keyboardType?: 'default' | 'phone-pad';
+}) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <View style={styles.inputContainer}>
+        <Ionicons
+          name={icon}
+          size={18}
+          color={COLORS.textSecondary}
+        />
+        <TextInput
+          style={styles.inputInline}
+          placeholder={placeholder}
+          placeholderTextColor={COLORS.textSecondary}
+          value={value}
+          onChangeText={onChangeText}
+          keyboardType={keyboardType ?? 'default'}
+          maxLength={maxLength}
+        />
+      </View>
+    </View>
   );
 }
 
@@ -396,83 +474,136 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    padding: 20,
+    padding: Spacing.three,
     paddingBottom: 40,
   },
   header: {
-    marginBottom: 20,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 29,
+  },
+  headerIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: Radius.medium,
+    backgroundColor: COLORS.backgroundSelected,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  intro: {
+    marginBottom: 21,
+  },
+  eyebrow: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: Brand.turquoise,
+    letterSpacing: 1.4,
+    marginBottom: 7,
   },
   title: {
-    fontSize: 27,
+    fontSize: 29,
     fontWeight: '900',
     color: COLORS.text,
+    letterSpacing: -0.6,
   },
   subtitle: {
     fontSize: 13,
-    color: COLORS.muted,
-    marginTop: 6,
+    color: COLORS.textSecondary,
+    marginTop: 7,
+    lineHeight: 19,
   },
   profileCard: {
-    backgroundColor: COLORS.white,
-    borderRadius: 22,
-    padding: 24,
-    alignItems: 'center',
+    backgroundColor: Brand.white,
+    borderRadius: Radius.extraLarge,
+    padding: 21,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
+  profileCardTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
   avatar: {
-    width: 88,
-    height: 88,
-    borderRadius: 28,
-    backgroundColor: COLORS.accent,
+    width: 76,
+    height: 76,
+    borderRadius: 25,
+    backgroundColor: COLORS.backgroundSelected,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
   },
   avatarText: {
-    fontSize: 29,
+    fontSize: 27,
     fontWeight: '900',
     color: COLORS.primary,
   },
-  profileName: {
-    fontSize: 19,
+  avatarStatus: {
+    position: 'absolute',
+    width: 15,
+    height: 15,
+    borderRadius: 8,
+    backgroundColor: Brand.turquoise,
+    borderWidth: 3,
+    borderColor: Brand.white,
+    right: -2,
+    bottom: 1,
+  },
+  memberBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#E9F8F5',
+    borderRadius: Radius.full,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  memberBadgeText: {
+    fontSize: 9,
     fontWeight: '900',
     color: COLORS.text,
-    marginTop: 14,
+    letterSpacing: 0.4,
+  },
+  profileName: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: COLORS.text,
+    marginTop: 16,
   },
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    marginTop: 6,
+    marginTop: 7,
   },
   profileLocation: {
     fontSize: 12,
-    color: COLORS.muted,
+    color: COLORS.textSecondary,
   },
-  memberBadge: {
-    backgroundColor: COLORS.accent,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    marginTop: 14,
-  },
-  memberBadgeText: {
-    fontSize: 9,
-    fontWeight: '900',
-    color: COLORS.primary,
-    letterSpacing: 0.6,
+  profileBio: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 12,
   },
   statsContainer: {
     flexDirection: 'row',
     width: '100%',
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
-    marginTop: 22,
+    marginTop: 20,
     paddingTop: 17,
   },
   statItem: {
     flex: 1,
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  statDivider: {
+    width: 1,
+    backgroundColor: COLORS.border,
   },
   statNumber: {
     fontSize: 23,
@@ -481,32 +612,42 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     fontSize: 11,
-    color: COLORS.muted,
-    marginTop: 4,
+    color: COLORS.textSecondary,
+    marginTop: 3,
   },
   quickSection: {
-    marginTop: 24,
+    marginTop: 27,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 13,
   },
   sectionTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '900',
     color: COLORS.text,
+  },
+  sectionSubtitle: {
+    fontSize: 11,
+    color: COLORS.textSecondary,
+    marginTop: 4,
   },
   myServicesCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: Brand.white,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 16,
-    padding: 15,
-    marginTop: 13,
+    borderRadius: Radius.large,
+    padding: 14,
   },
   quickIcon: {
     width: 46,
     height: 46,
     borderRadius: 14,
-    backgroundColor: COLORS.accent,
+    backgroundColor: COLORS.backgroundSelected,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -521,14 +662,14 @@ const styles = StyleSheet.create({
   },
   quickDescription: {
     fontSize: 11,
-    color: COLORS.muted,
+    color: COLORS.textSecondary,
     marginTop: 4,
   },
   countBadge: {
     minWidth: 29,
     height: 29,
     borderRadius: 10,
-    backgroundColor: COLORS.accent,
+    backgroundColor: COLORS.backgroundSelected,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 9,
@@ -546,11 +687,11 @@ const styles = StyleSheet.create({
   },
   shortcutCard: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: Brand.white,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 14,
-    paddingVertical: 17,
+    borderRadius: Radius.medium,
+    paddingVertical: 16,
     alignItems: 'center',
     gap: 8,
   },
@@ -560,36 +701,61 @@ const styles = StyleSheet.create({
     color: COLORS.text,
   },
   formCard: {
-    backgroundColor: COLORS.white,
-    borderRadius: 20,
+    backgroundColor: Brand.white,
+    borderRadius: Radius.extraLarge,
     padding: 19,
-    marginTop: 24,
+    marginTop: 25,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
   formHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
+    gap: 12,
+    marginBottom: 10,
   },
-  formSubtitle: {
-    fontSize: 11,
-    color: COLORS.muted,
-    marginTop: 5,
+  formHeaderIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    backgroundColor: COLORS.backgroundSelected,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  formHeaderText: {
+    flex: 1,
+  },
+  field: {
+    marginTop: 15,
   },
   label: {
     fontSize: 12,
     fontWeight: '800',
     color: COLORS.text,
     marginBottom: 8,
-    marginTop: 14,
+  },
+  inputContainer: {
+    minHeight: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: Radius.medium,
+    paddingHorizontal: 13,
+  },
+  inputInline: {
+    flex: 1,
+    fontSize: 13,
+    color: COLORS.text,
+    paddingVertical: 12,
   },
   input: {
     backgroundColor: COLORS.background,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 12,
+    borderRadius: Radius.medium,
     paddingHorizontal: 14,
     paddingVertical: 13,
     fontSize: 13,
@@ -597,17 +763,18 @@ const styles = StyleSheet.create({
   },
   bioInput: {
     minHeight: 105,
+    paddingTop: 13,
   },
   characterCount: {
     textAlign: 'right',
-    color: COLORS.muted,
+    color: COLORS.textSecondary,
     fontSize: 10,
     marginTop: 7,
   },
   saveButton: {
     backgroundColor: COLORS.primary,
-    borderRadius: 14,
-    paddingVertical: 16,
+    borderRadius: Radius.medium,
+    minHeight: 53,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -618,30 +785,24 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   saveButtonText: {
-    color: COLORS.white,
+    color: Brand.white,
     fontSize: 14,
     fontWeight: '900',
   },
   footerCard: {
     alignItems: 'center',
-    marginTop: 25,
+    marginTop: 27,
     paddingVertical: 15,
-  },
-  footerTitle: {
-    fontSize: 15,
-    fontWeight: '900',
-    color: COLORS.primary,
-    letterSpacing: 2,
   },
   footer: {
     textAlign: 'center',
-    color: COLORS.muted,
+    color: COLORS.textSecondary,
     fontSize: 10,
-    marginTop: 7,
+    marginTop: 11,
   },
   version: {
     textAlign: 'center',
-    color: COLORS.muted,
+    color: COLORS.textSecondary,
     fontSize: 9,
     marginTop: 5,
   },
@@ -652,7 +813,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   loadingText: {
-    color: COLORS.muted,
+    color: COLORS.textSecondary,
     fontSize: 13,
   },
 });

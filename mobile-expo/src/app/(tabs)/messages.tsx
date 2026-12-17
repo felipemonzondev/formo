@@ -1,4 +1,5 @@
-﻿import { useCallback, useState } from 'react';
+﻿
+import { useCallback, useState } from 'react';
 import { useFocusEffect, router } from 'expo-router';
 import {
   ActivityIndicator,
@@ -9,21 +10,16 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 
+import FormoLogo from '@/components/formo-logo';
+import { Brand, Colors, Radius, Spacing } from '@/constants/theme';
 import {
   Conversation,
   getConversations,
 } from '@/data/conversations';
 
-const COLORS = {
-  primary: '#6654D9',
-  background: '#F7F7FC',
-  white: '#FFFFFF',
-  text: '#202033',
-  muted: '#85859A',
-  border: '#ECECF3',
-  accent: '#F0EDFF',
-};
+const COLORS = Colors.light;
 
 export default function MessagesScreen() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -42,53 +38,104 @@ export default function MessagesScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      setLoading(true);
       loadConversations();
     }, [loadConversations]),
   );
 
+  const openConversation = (id: string) => {
+    router.push({
+      pathname: '/chat/[id]',
+      params: { id },
+    });
+  };
+
   const renderConversation = ({ item }: { item: Conversation }) => (
     <Pressable
-      style={styles.conversationCard}
-      onPress={() =>
-        router.push({
-          pathname: '/chat/[id]',
-          params: { id: item.id },
-        })
-      }
+      style={({ pressed }) => [
+        styles.conversationCard,
+        pressed && styles.cardPressed,
+      ]}
+      onPress={() => openConversation(item.id)}
     >
       <View style={styles.avatar}>
-        <Text style={styles.avatarEmoji}>{item.serviceEmoji}</Text>
+        <Ionicons
+          name="briefcase-outline"
+          size={25}
+          color={COLORS.primary}
+        />
+        <View style={styles.avatarStatus} />
       </View>
 
       <View style={styles.conversationInfo}>
-        <Text style={styles.providerName}>{item.providerName}</Text>
-        <Text style={styles.profession}>{item.profession}</Text>
+        <Text style={styles.providerName} numberOfLines={1}>
+          {item.providerName}
+        </Text>
+
+        <Text style={styles.profession} numberOfLines={1}>
+          {item.profession}
+        </Text>
+
         <Text style={styles.lastMessage} numberOfLines={1}>
           {item.lastMessage || 'Iniciá la conversación'}
         </Text>
       </View>
 
-      <Text style={styles.arrow}>›</Text>
+      <View style={styles.conversationAction}>
+        <Ionicons
+          name="chevron-forward"
+          size={19}
+          color={COLORS.textSecondary}
+        />
+      </View>
     </Pressable>
   );
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.header}>
+        <View style={styles.headerTop}>
+          <FormoLogo size={36} />
+          <View style={styles.headerIcon}>
+            <Ionicons
+              name="chatbubbles-outline"
+              size={20}
+              color={COLORS.primary}
+            />
+          </View>
+        </View>
+
+        <Text style={styles.eyebrow}>CONECTÁ CON PERSONAS</Text>
         <Text style={styles.title}>Mensajes</Text>
         <Text style={styles.subtitle}>
-          Tus conversaciones en FORMO
+          Todas tus conversaciones, en un solo lugar.
         </Text>
       </View>
 
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={COLORS.primary} />
+          <Text style={styles.loadingText}>
+            Cargando conversaciones...
+          </Text>
         </View>
       ) : conversations.length === 0 ? (
         <View style={styles.emptyContainer}>
-          <View style={styles.emptyIcon}>
-            <Text style={styles.emptyEmoji}>💬</Text>
+          <View style={styles.emptyIllustration}>
+            <View style={styles.emptyBubble}>
+              <Ionicons
+                name="chatbubble-ellipses-outline"
+                size={39}
+                color={COLORS.primary}
+              />
+            </View>
+            <View style={styles.emptyAccent}>
+              <Ionicons
+                name="paper-plane"
+                size={17}
+                color={Brand.white}
+              />
+            </View>
           </View>
 
           <Text style={styles.emptyTitle}>
@@ -96,13 +143,19 @@ export default function MessagesScreen() {
           </Text>
 
           <Text style={styles.emptyDescription}>
-            Cuando contactes a un profesional, tus conversaciones aparecerán acá.
+            Cuando contactes a un profesional, tus conversaciones aparecerán
+            acá. Encontrá un servicio y empezá a conectar.
           </Text>
 
           <Pressable
             style={styles.exploreButton}
             onPress={() => router.push('/explore')}
           >
+            <Ionicons
+              name="search-outline"
+              size={18}
+              color={Brand.white}
+            />
             <Text style={styles.exploreButtonText}>
               Explorar servicios
             </Text>
@@ -115,6 +168,14 @@ export default function MessagesScreen() {
           renderItem={renderConversation}
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
+          ListHeaderComponent={
+            <View style={styles.listHeader}>
+              <Text style={styles.listTitle}>Tus conversaciones</Text>
+              <Text style={styles.count}>
+                {conversations.length}
+              </Text>
+            </View>
+          }
         />
       )}
     </SafeAreaView>
@@ -127,94 +188,180 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   header: {
-    paddingHorizontal: 22,
-    paddingTop: 20,
-    paddingBottom: 22,
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.three,
+    paddingBottom: 23,
+  },
+  headerTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 29,
+  },
+  headerIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: COLORS.backgroundSelected,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  eyebrow: {
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 1.4,
+    color: Brand.turquoise,
+    marginBottom: 7,
   },
   title: {
-    fontSize: 27,
+    fontSize: 29,
     fontWeight: '900',
     color: COLORS.text,
+    letterSpacing: -0.6,
   },
   subtitle: {
     fontSize: 13,
-    color: COLORS.muted,
-    marginTop: 6,
+    color: COLORS.textSecondary,
+    marginTop: 7,
+    lineHeight: 19,
   },
   list: {
-    paddingHorizontal: 18,
-    paddingBottom: 30,
+    paddingHorizontal: Spacing.three,
+    paddingBottom: 35,
+  },
+  listHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 14,
+    gap: 9,
+  },
+  listTitle: {
+    fontSize: 14,
+    fontWeight: '900',
+    color: COLORS.text,
+  },
+  count: {
+    minWidth: 23,
+    height: 23,
+    borderRadius: 12,
+    backgroundColor: COLORS.backgroundSelected,
+    color: COLORS.primary,
+    fontSize: 11,
+    fontWeight: '900',
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    overflow: 'hidden',
   },
   conversationCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
-    padding: 15,
-    borderRadius: 17,
-    marginBottom: 12,
+    backgroundColor: Brand.white,
+    padding: 14,
+    borderRadius: Radius.large,
+    marginBottom: 11,
     borderWidth: 1,
     borderColor: COLORS.border,
+  },
+  cardPressed: {
+    opacity: 0.75,
   },
   avatar: {
     width: 54,
     height: 54,
     borderRadius: 18,
-    backgroundColor: COLORS.accent,
+    backgroundColor: COLORS.backgroundSelected,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
   },
-  avatarEmoji: {
-    fontSize: 26,
+  avatarStatus: {
+    position: 'absolute',
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    backgroundColor: Brand.turquoise,
+    borderWidth: 2,
+    borderColor: Brand.white,
+    right: 1,
+    bottom: 1,
   },
   conversationInfo: {
     flex: 1,
     marginLeft: 13,
+    marginRight: 8,
   },
   providerName: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '900',
     color: COLORS.text,
   },
   profession: {
     fontSize: 11,
-    color: COLORS.muted,
+    color: COLORS.primary,
+    fontWeight: '700',
     marginTop: 3,
   },
   lastMessage: {
     fontSize: 12,
-    color: COLORS.muted,
+    color: COLORS.textSecondary,
     marginTop: 7,
   },
-  arrow: {
-    fontSize: 25,
-    color: COLORS.muted,
-    marginLeft: 8,
+  conversationAction: {
+    width: 28,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   center: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    gap: 12,
+  },
+  loadingText: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
   },
   emptyContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 35,
+    paddingHorizontal: 34,
+    paddingBottom: 45,
   },
-  emptyIcon: {
-    width: 85,
-    height: 85,
-    borderRadius: 28,
-    backgroundColor: COLORS.accent,
+  emptyIllustration: {
+    width: 112,
+    height: 112,
+    borderRadius: 35,
+    backgroundColor: COLORS.backgroundSelected,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 22,
+    marginBottom: 25,
+    position: 'relative',
   },
-  emptyEmoji: {
-    fontSize: 38,
+  emptyBubble: {
+    width: 75,
+    height: 75,
+    borderRadius: 25,
+    backgroundColor: Brand.white,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  emptyAccent: {
+    position: 'absolute',
+    right: 4,
+    bottom: 4,
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: Brand.turquoise,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 3,
+    borderColor: COLORS.background,
   },
   emptyTitle: {
-    fontSize: 18,
+    fontSize: 19,
     fontWeight: '900',
     color: COLORS.text,
     textAlign: 'center',
@@ -222,20 +369,23 @@ const styles = StyleSheet.create({
   emptyDescription: {
     fontSize: 13,
     lineHeight: 21,
-    color: COLORS.muted,
+    color: COLORS.textSecondary,
     textAlign: 'center',
-    marginTop: 10,
+    marginTop: 11,
   },
   exploreButton: {
     backgroundColor: COLORS.primary,
-    paddingHorizontal: 23,
-    paddingVertical: 14,
-    borderRadius: 13,
-    marginTop: 23,
+    paddingHorizontal: 22,
+    paddingVertical: 15,
+    borderRadius: Radius.medium,
+    marginTop: 25,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
   },
   exploreButtonText: {
-    color: COLORS.white,
+    color: Brand.white,
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '900',
   },
 });

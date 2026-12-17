@@ -16,32 +16,36 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 
+import FormoLogo from '@/components/formo-logo';
+import { Brand, Colors, Radius, Spacing } from '@/constants/theme';
 import type { Service } from '@/data/services';
 import { getServices } from '@/data/service-store';
 
 const COLORS = {
-  primary: '#6654D9',
-  background: '#F7F7FC',
-  white: '#FFFFFF',
-  text: '#202033',
-  muted: '#85859A',
-  border: '#ECECF3',
-  accent: '#F0EDFF',
-  green: '#229B68',
+  primary: Brand.primary,
+  dark: Brand.navy,
+  background: Brand.background,
+  white: Brand.white,
+  secondary: Colors.light.textSecondary,
+  border: Colors.light.border,
+  accent: '#E8EFFD',
+  turquoise: Brand.turquoise,
+  success: Colors.light.success,
 };
 
 const categories = [
-  { id: 'Todos', icon: '✦' },
-  { id: 'Hogar', icon: '🏠' },
-  { id: 'Construcción', icon: '🧱' },
-  { id: 'Gastronomía', icon: '🍔' },
-  { id: 'Belleza', icon: '✂️' },
-  { id: 'Tecnología', icon: '💻' },
-  { id: 'Transporte', icon: '🚗' },
-  { id: 'Educación', icon: '📚' },
-  { id: 'Otros', icon: '✦' },
-];
+  { id: 'Todos', icon: 'apps-outline' },
+  { id: 'Hogar', icon: 'home-outline' },
+  { id: 'Construcción', icon: 'hammer-outline' },
+  { id: 'Gastronomía', icon: 'restaurant-outline' },
+  { id: 'Belleza', icon: 'cut-outline' },
+  { id: 'Tecnología', icon: 'laptop-outline' },
+  { id: 'Transporte', icon: 'car-outline' },
+  { id: 'Educación', icon: 'book-outline' },
+  { id: 'Otros', icon: 'grid-outline' },
+] as const;
 
 const categoryAliases: Record<string, string> = {
   limpieza: 'Hogar',
@@ -55,6 +59,7 @@ const categoryAliases: Record<string, string> = {
 export default function ExploreScreen() {
   const params = useLocalSearchParams<{
     category?: string;
+    search?: string;
   }>();
 
   const [search, setSearch] = useState('');
@@ -63,33 +68,44 @@ export default function ExploreScreen() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const value = params.category?.trim();
+    const searchParam = params.search?.trim();
+    const categoryParam = params.category?.trim();
 
-    if (!value) return;
-
-    const normalized = value.toLowerCase();
-
-    const matchingCategory = categories.find(
-      (category) => category.id.toLowerCase() === normalized,
-    );
-
-    if (matchingCategory) {
-      setSelectedCategory(matchingCategory.id);
-      setSearch('');
+    if (searchParam) {
+      setSearch(searchParam);
+      setSelectedCategory('Todos');
       return;
     }
 
-    const mappedCategory = categoryAliases[normalized];
+    if (categoryParam) {
+      const normalized = categoryParam.toLowerCase();
 
-    if (mappedCategory) {
-      setSelectedCategory(mappedCategory);
-      setSearch('');
+      const matchingCategory = categories.find(
+        (category) => category.id.toLowerCase() === normalized,
+      );
+
+      if (matchingCategory) {
+        setSelectedCategory(matchingCategory.id);
+        setSearch('');
+        return;
+      }
+
+      const mappedCategory = categoryAliases[normalized];
+
+      if (mappedCategory) {
+        setSelectedCategory(mappedCategory);
+        setSearch('');
+        return;
+      }
+
+      setSelectedCategory('Todos');
+      setSearch(categoryParam);
       return;
     }
 
     setSelectedCategory('Todos');
-    setSearch(value);
-  }, [params.category]);
+    setSearch('');
+  }, [params.category, params.search]);
 
   const loadServices = useCallback(async () => {
     try {
@@ -110,19 +126,20 @@ export default function ExploreScreen() {
   );
 
   const filteredServices = useMemo(() => {
+    const searchText = search.toLowerCase().trim();
+
     return allServices.filter((service) => {
       const matchesCategory =
         selectedCategory === 'Todos' ||
         service.category === selectedCategory;
-
-      const searchText = search.toLowerCase().trim();
 
       const matchesSearch =
         !searchText ||
         service.name.toLowerCase().includes(searchText) ||
         service.profession.toLowerCase().includes(searchText) ||
         service.category.toLowerCase().includes(searchText) ||
-        service.location.toLowerCase().includes(searchText);
+        service.location.toLowerCase().includes(searchText) ||
+        service.description.toLowerCase().includes(searchText);
 
       return matchesCategory && matchesSearch;
     });
@@ -144,6 +161,10 @@ export default function ExploreScreen() {
     setSelectedCategory('Todos');
   };
 
+  const selectCategory = (category: string) => {
+    setSelectedCategory(category);
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <FlatList
@@ -151,46 +172,64 @@ export default function ExploreScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View>
             <View style={styles.header}>
               <View>
-                <Text style={styles.logo}>
-                  FORMO<Text style={styles.logoDot}>.</Text>
-                </Text>
+                <FormoLogo size={39} />
                 <Text style={styles.subtitle}>
-                  Descubrí lo que tu ciudad ofrece
+                  Descubrí talentos de tu ciudad.
                 </Text>
               </View>
 
               <View style={styles.locationBadge}>
-                <Text style={styles.locationIcon}>⌖</Text>
+                <Ionicons
+                  name="location-outline"
+                  size={16}
+                  color={COLORS.primary}
+                />
                 <Text style={styles.locationText}>Formosa</Text>
               </View>
             </View>
 
             <View style={styles.searchContainer}>
-              <Text style={styles.searchIcon}>⌕</Text>
+              <Ionicons
+                name="search-outline"
+                size={21}
+                color={COLORS.secondary}
+              />
 
               <TextInput
                 style={styles.searchInput}
                 placeholder="¿Qué servicio necesitás?"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor="#94A3B8"
                 value={search}
                 onChangeText={setSearch}
                 returnKeyType="search"
               />
 
               {search.length > 0 && (
-                <Pressable onPress={() => setSearch('')}>
-                  <Text style={styles.clearSearch}>✕</Text>
+                <Pressable
+                  accessibilityLabel="Borrar búsqueda"
+                  onPress={() => setSearch('')}
+                >
+                  <Ionicons
+                    name="close-circle"
+                    size={20}
+                    color={COLORS.secondary}
+                  />
                 </Pressable>
               )}
             </View>
 
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Categorías</Text>
-              <Text style={styles.sectionHint}>Explorá servicios</Text>
+              <View>
+                <Text style={styles.sectionTitle}>Categorías</Text>
+                <Text style={styles.sectionHint}>
+                  Encontrá lo que necesitás.
+                </Text>
+              </View>
             </View>
 
             <ScrollView
@@ -204,15 +243,19 @@ export default function ExploreScreen() {
                 return (
                   <Pressable
                     key={category.id}
-                    onPress={() => setSelectedCategory(category.id)}
+                    onPress={() => selectCategory(category.id)}
                     style={[
                       styles.categoryItem,
                       selected && styles.categorySelected,
                     ]}
                   >
-                    <Text style={styles.categoryIcon}>
-                      {category.icon}
-                    </Text>
+                    <Ionicons
+                      name={category.icon}
+                      size={21}
+                      color={
+                        selected ? COLORS.white : COLORS.primary
+                      }
+                    />
 
                     <Text
                       style={[
@@ -235,91 +278,122 @@ export default function ExploreScreen() {
                   </Text>
 
                   <Text style={styles.bannerTitle}>
-                    Todo lo que buscás, está en Formosa.
+                    Conectá con lo mejor de Formosa.
                   </Text>
 
                   <Text style={styles.bannerDescription}>
-                    Conectá con personas y negocios de tu ciudad.
+                    Encontrá personas que ofrecen servicios en tu ciudad.
                   </Text>
                 </View>
 
-                <Text style={styles.bannerEmoji}>🌎</Text>
+                <View style={styles.bannerIcon}>
+                  <Ionicons
+                    name="people-outline"
+                    size={34}
+                    color={COLORS.turquoise}
+                  />
+                </View>
               </View>
             )}
 
             {featuredServices.length > 0 && (
-              <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>Destacados</Text>
-                <Text style={styles.sectionHint}>
-                  Servicios recomendados
-                </Text>
-              </View>
-            )}
+              <>
+                <View style={styles.sectionHeader}>
+                  <View>
+                    <Text style={styles.sectionTitle}>Destacados</Text>
+                    <Text style={styles.sectionHint}>
+                      Publicaciones recomendadas.
+                    </Text>
+                  </View>
+                </View>
 
-            {featuredServices.length > 0 && (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.featuredList}
-              >
-                {featuredServices.map((service) => (
-                  <Pressable
-                    key={service.id}
-                    style={styles.featuredCard}
-                    onPress={() => openService(service.id)}
-                  >
-                    <View style={styles.featuredTop}>
-                      <View style={styles.avatar}>
-                        <Text style={styles.avatarEmoji}>
-                          {service.emoji}
-                        </Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.featuredList}
+                >
+                  {featuredServices.map((service) => (
+                    <Pressable
+                      key={service.id}
+                      style={styles.featuredCard}
+                      onPress={() => openService(service.id)}
+                    >
+                      <View style={styles.featuredTop}>
+                        <View style={styles.avatar}>
+                          <Text style={styles.avatarEmoji}>
+                            {service.emoji}
+                          </Text>
+                        </View>
+
+                        <View style={styles.featuredBadge}>
+                          <Ionicons
+                            name="star"
+                            size={10}
+                            color="#A87518"
+                          />
+                          <Text style={styles.featuredBadgeText}>
+                            DESTACADO
+                          </Text>
+                        </View>
                       </View>
 
-                      <View style={styles.rating}>
-                        <Text style={styles.ratingText}>
-                          ★ {service.rating}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <Text style={styles.featuredProfession}>
-                      {service.profession}
-                    </Text>
-
-                    <Text style={styles.featuredName}>
-                      {service.name}
-                    </Text>
-
-                    <Text style={styles.featuredLocation}>
-                      ⌖ {service.location}
-                    </Text>
-
-                    <View style={styles.featuredBadge}>
-                      <Text style={styles.featuredBadgeText}>
-                        DESTACADO
+                      <Text style={styles.featuredProfession}>
+                        {service.profession}
                       </Text>
-                    </View>
-                  </Pressable>
-                ))}
-              </ScrollView>
+
+                      <Text style={styles.featuredName}>
+                        {service.name}
+                      </Text>
+
+                      <View style={styles.featuredLocationRow}>
+                        <Ionicons
+                          name="location-outline"
+                          size={13}
+                          color={COLORS.secondary}
+                        />
+                        <Text style={styles.featuredLocation}>
+                          {service.location}
+                        </Text>
+                      </View>
+
+                      <Text style={styles.featuredPrice}>
+                        {service.price}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </>
             )}
 
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>
-                {search || selectedCategory !== 'Todos'
-                  ? 'Resultados'
-                  : 'Servicios disponibles'}
-              </Text>
+              <View>
+                <Text style={styles.sectionTitle}>
+                  {search || selectedCategory !== 'Todos'
+                    ? 'Resultados'
+                    : 'Servicios disponibles'}
+                </Text>
+                <Text style={styles.sectionHint}>
+                  {filteredServices.length}{' '}
+                  {filteredServices.length === 1
+                    ? 'servicio encontrado'
+                    : 'servicios encontrados'}
+                </Text>
+              </View>
 
-              <Text style={styles.sectionHint}>
-                {filteredServices.length} encontrados
-              </Text>
+              {(search.length > 0 || selectedCategory !== 'Todos') && (
+                <Pressable onPress={clearFilters}>
+                  <Text style={styles.clearFilters}>Limpiar filtros</Text>
+                </Pressable>
+              )}
             </View>
           </View>
         }
         renderItem={({ item }) => (
           <Pressable
-            style={styles.serviceCard}
+            style={({ pressed }) => [
+              styles.serviceCard,
+              pressed && styles.pressed,
+            ]}
             onPress={() => openService(item.id)}
           >
             <View style={styles.serviceAvatar}>
@@ -333,29 +407,62 @@ export default function ExploreScreen() {
 
               <Text style={styles.serviceName}>{item.name}</Text>
 
-              <Text style={styles.serviceLocation}>
-                ⌖ {item.location}
-              </Text>
+              <View style={styles.serviceLocationRow}>
+                <Ionicons
+                  name="location-outline"
+                  size={13}
+                  color={COLORS.secondary}
+                />
+                <Text style={styles.serviceLocation}>
+                  {item.location}
+                </Text>
+              </View>
 
               <Text style={styles.servicePrice}>{item.price}</Text>
             </View>
 
             <View style={styles.serviceRight}>
-              <Text style={styles.serviceRating}>
-                ★ {item.rating}
-              </Text>
+              {item.rating === 'Nuevo' ? (
+                <View style={styles.newBadge}>
+                  <Text style={styles.newBadgeText}>NUEVO</Text>
+                </View>
+              ) : (
+                <View style={styles.rating}>
+                  <Ionicons
+                    name="star"
+                    size={11}
+                    color="#B77B16"
+                  />
+                  <Text style={styles.ratingText}>
+                    {item.rating}
+                  </Text>
+                </View>
+              )}
 
-              <Text style={styles.serviceArrow}>›</Text>
+              <Ionicons
+                name="chevron-forward"
+                size={19}
+                color={COLORS.secondary}
+              />
             </View>
           </Pressable>
         )}
         ListEmptyComponent={
           <View style={styles.emptyState}>
             {loading ? (
-              <ActivityIndicator size="large" color={COLORS.primary} />
+              <ActivityIndicator
+                size="large"
+                color={COLORS.primary}
+              />
             ) : (
               <>
-                <Text style={styles.emptyEmoji}>🔎</Text>
+                <View style={styles.emptyIcon}>
+                  <Ionicons
+                    name="search-outline"
+                    size={31}
+                    color={COLORS.primary}
+                  />
+                </View>
 
                 <Text style={styles.emptyTitle}>
                   No encontramos resultados
@@ -388,125 +495,105 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   listContent: {
-    paddingHorizontal: 20,
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.three,
     paddingBottom: 110,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: 16,
-    paddingBottom: 22,
-  },
-  logo: {
-    fontSize: 29,
-    fontWeight: '900',
-    color: COLORS.text,
-    letterSpacing: -1.5,
-  },
-  logoDot: {
-    color: COLORS.primary,
+    paddingBottom: 23,
   },
   subtitle: {
-    color: COLORS.muted,
-    fontSize: 12,
-    marginTop: 3,
+    color: COLORS.secondary,
+    fontSize: 11,
+    marginTop: 5,
   },
   locationBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: COLORS.white,
     paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 20,
-  },
-  locationIcon: {
-    color: COLORS.primary,
-    fontSize: 17,
-    marginRight: 5,
+    paddingVertical: 10,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    gap: 5,
   },
   locationText: {
     fontWeight: '700',
-    color: COLORS.text,
-    fontSize: 12,
+    color: COLORS.dark,
+    fontSize: 11,
   },
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: COLORS.white,
-    borderRadius: 15,
+    borderRadius: Radius.large,
     paddingHorizontal: 15,
-    height: 54,
+    height: 58,
     borderWidth: 1,
     borderColor: COLORS.border,
-  },
-  searchIcon: {
-    fontSize: 27,
-    color: COLORS.primary,
-    marginRight: 10,
+    gap: 10,
   },
   searchInput: {
     flex: 1,
     fontSize: 14,
-    color: COLORS.text,
-  },
-  clearSearch: {
-    color: COLORS.muted,
-    fontSize: 17,
-    padding: 5,
+    color: COLORS.dark,
+    paddingVertical: 0,
   },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 27,
-    marginBottom: 14,
+    marginTop: 29,
+    marginBottom: 15,
   },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: COLORS.text,
+    fontSize: 19,
+    fontWeight: '900',
+    color: COLORS.dark,
+    letterSpacing: -0.3,
   },
   sectionHint: {
-    fontSize: 11,
-    color: COLORS.muted,
+    fontSize: 12,
+    color: COLORS.secondary,
+    marginTop: 4,
   },
   categories: {
-    gap: 10,
-    paddingBottom: 4,
+    gap: 9,
+    paddingBottom: 3,
   },
   categoryItem: {
-    minWidth: 76,
+    minWidth: 82,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 13,
+    paddingVertical: 12,
     paddingHorizontal: 10,
-    borderRadius: 15,
+    borderRadius: Radius.medium,
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.border,
+    gap: 7,
   },
   categorySelected: {
-    backgroundColor: COLORS.accent,
+    backgroundColor: COLORS.primary,
     borderColor: COLORS.primary,
-  },
-  categoryIcon: {
-    fontSize: 23,
-    marginBottom: 7,
   },
   categoryText: {
     fontSize: 10,
-    fontWeight: '600',
-    color: COLORS.muted,
+    fontWeight: '700',
+    color: COLORS.dark,
   },
   categoryTextSelected: {
-    color: COLORS.primary,
+    color: COLORS.white,
   },
   banner: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 20,
-    marginTop: 25,
-    padding: 20,
+    backgroundColor: COLORS.dark,
+    borderRadius: Radius.large,
+    marginTop: 26,
+    padding: 19,
     flexDirection: 'row',
     alignItems: 'center',
     overflow: 'hidden',
@@ -515,36 +602,41 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   bannerLabel: {
-    color: '#DCD6FF',
+    color: COLORS.turquoise,
     fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 1.5,
+    fontWeight: '900',
+    letterSpacing: 1.3,
     marginBottom: 9,
   },
   bannerTitle: {
     color: COLORS.white,
     fontSize: 20,
-    fontWeight: '800',
+    fontWeight: '900',
     lineHeight: 26,
   },
   bannerDescription: {
-    color: '#E5E1FF',
+    color: '#CBD7E7',
     fontSize: 11,
     marginTop: 8,
     lineHeight: 17,
   },
-  bannerEmoji: {
-    fontSize: 43,
+  bannerIcon: {
+    width: 57,
+    height: 57,
+    borderRadius: 18,
+    backgroundColor: '#24456A',
+    alignItems: 'center',
+    justifyContent: 'center',
     marginLeft: 8,
   },
   featuredList: {
     gap: 12,
-    paddingBottom: 4,
+    paddingBottom: 3,
   },
   featuredCard: {
-    width: 205,
+    width: 215,
     backgroundColor: COLORS.white,
-    borderRadius: 17,
+    borderRadius: Radius.large,
     padding: 15,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -556,61 +648,67 @@ const styles = StyleSheet.create({
     marginBottom: 13,
   },
   avatar: {
-    width: 47,
-    height: 47,
+    width: 46,
+    height: 46,
     backgroundColor: COLORS.accent,
-    borderRadius: 15,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarEmoji: {
     fontSize: 24,
   },
-  rating: {
-    backgroundColor: '#FFF7E7',
-    paddingHorizontal: 8,
+  featuredBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFF5DF',
+    paddingHorizontal: 7,
     paddingVertical: 5,
-    borderRadius: 8,
+    borderRadius: 7,
   },
-  ratingText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#B77B16',
+  featuredBadgeText: {
+    fontSize: 8,
+    fontWeight: '900',
+    color: '#A87518',
   },
   featuredProfession: {
-    color: COLORS.text,
+    color: COLORS.dark,
     fontSize: 13,
     fontWeight: '800',
   },
   featuredName: {
-    color: COLORS.muted,
+    color: COLORS.secondary,
     fontSize: 11,
     marginTop: 5,
   },
-  featuredLocation: {
-    color: COLORS.muted,
-    fontSize: 10,
+  featuredLocationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
     marginTop: 10,
   },
-  featuredBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: COLORS.accent,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 6,
-    marginTop: 12,
+  featuredLocation: {
+    color: COLORS.secondary,
+    fontSize: 10,
+    flex: 1,
   },
-  featuredBadgeText: {
+  featuredPrice: {
+    color: COLORS.success,
+    fontWeight: '800',
+    fontSize: 11,
+    marginTop: 9,
+  },
+  clearFilters: {
     color: COLORS.primary,
-    fontSize: 8,
-    fontWeight: '900',
-    letterSpacing: 0.5,
+    fontSize: 11,
+    fontWeight: '800',
   },
   serviceCard: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: COLORS.white,
-    borderRadius: 16,
+    borderRadius: Radius.large,
     padding: 14,
     marginBottom: 11,
     borderWidth: 1,
@@ -632,69 +730,98 @@ const styles = StyleSheet.create({
     marginLeft: 12,
   },
   serviceProfession: {
-    color: COLORS.text,
+    color: COLORS.dark,
     fontWeight: '800',
-    fontSize: 12,
+    fontSize: 13,
   },
   serviceName: {
-    color: COLORS.muted,
+    color: COLORS.secondary,
     fontSize: 11,
     marginTop: 4,
   },
-  serviceLocation: {
-    color: COLORS.muted,
-    fontSize: 10,
+  serviceLocationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
     marginTop: 5,
   },
-  servicePrice: {
-    color: COLORS.green,
-    fontWeight: '700',
+  serviceLocation: {
+    color: COLORS.secondary,
     fontSize: 10,
-    marginTop: 5,
+  },
+  servicePrice: {
+    color: COLORS.success,
+    fontWeight: '800',
+    fontSize: 11,
+    marginTop: 6,
   },
   serviceRight: {
     alignItems: 'flex-end',
     justifyContent: 'space-between',
     alignSelf: 'stretch',
+    paddingVertical: 2,
   },
-  serviceRating: {
-    color: '#B77B16',
-    fontSize: 11,
+  rating: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFF5DF',
+    paddingHorizontal: 7,
+    paddingVertical: 5,
+    borderRadius: 7,
+  },
+  ratingText: {
+    fontSize: 10,
     fontWeight: '800',
+    color: '#A87518',
   },
-  serviceArrow: {
-    fontSize: 25,
-    color: COLORS.muted,
-    marginTop: 12,
+  newBadge: {
+    backgroundColor: '#E5F6F3',
+    paddingHorizontal: 7,
+    paddingVertical: 5,
+    borderRadius: 7,
+  },
+  newBadgeText: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#168477',
   },
   emptyState: {
     alignItems: 'center',
     paddingVertical: 45,
   },
-  emptyEmoji: {
-    fontSize: 38,
+  emptyIcon: {
+    width: 62,
+    height: 62,
+    borderRadius: 20,
+    backgroundColor: COLORS.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: '800',
-    color: COLORS.text,
+    fontWeight: '900',
+    color: COLORS.dark,
     marginTop: 15,
   },
   emptyDescription: {
-    color: COLORS.muted,
+    color: COLORS.secondary,
     fontSize: 12,
     marginTop: 7,
   },
   resetButton: {
     backgroundColor: COLORS.primary,
     paddingHorizontal: 20,
-    paddingVertical: 11,
-    borderRadius: 12,
+    paddingVertical: 12,
+    borderRadius: Radius.medium,
     marginTop: 18,
   },
   resetButtonText: {
     color: COLORS.white,
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '800',
+  },
+  pressed: {
+    opacity: 0.78,
   },
 });

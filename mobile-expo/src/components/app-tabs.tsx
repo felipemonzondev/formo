@@ -1,14 +1,16 @@
 
 import { NativeTabs } from 'expo-router/native-tabs';
 
+import { Colors } from '@/constants/theme';
+
 export default function AppTabs() {
   return (
     <NativeTabs
-      backgroundColor="#FFFFFF"
-      indicatorColor="#F4F6FA"
+      backgroundColor={Colors.light.backgroundElement}
+      indicatorColor={Colors.light.backgroundSelected}
       labelStyle={{
         selected: {
-          color: '#2864DC',
+          color: Colors.light.primary,
         },
       }}
     >

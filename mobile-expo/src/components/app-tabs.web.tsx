@@ -1,32 +1,51 @@
+
 import {
   Tabs,
   TabList,
   TabTrigger,
   TabSlot,
-  TabTriggerSlotProps,
-  TabListProps,
+  type TabTriggerSlotProps,
+  type TabListProps,
 } from 'expo-router/ui';
-import { SymbolView } from 'expo-symbols';
 import type { ComponentProps } from 'react';
-import { Pressable, useColorScheme, View, StyleSheet } from 'react-native';
+import {
+  Pressable,
+  View,
+  Text,
+  StyleSheet,
+} from 'react-native';
 
-import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
+import FormoLogo from './formo-logo';
+import { Brand, Colors, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 
-import { ExternalLink } from './external-link';
-import { ThemedText } from './themed-text';
-import { ThemedView } from './themed-view';
+type TabButtonProps = Omit<TabTriggerSlotProps, 'ref'> &
+  Pick<ComponentProps<typeof Pressable>, 'ref'>;
 
 export default function AppTabs() {
   return (
     <Tabs>
-      <TabSlot style={{ height: '100%' }} />
+      <TabSlot style={styles.tabSlot} />
+
       <TabList asChild>
         <CustomTabList>
-          <TabTrigger name="home" href="/" asChild>
-            <TabButton>Home</TabButton>
+          <TabTrigger name="index" href="/" asChild>
+            <TabButton>Inicio</TabButton>
           </TabTrigger>
+
           <TabTrigger name="explore" href="/explore" asChild>
-            <TabButton>Explore</TabButton>
+            <TabButton>Explorar</TabButton>
+          </TabTrigger>
+
+          <TabTrigger name="publish" href="/publish" asChild>
+            <TabButton>Publicar</TabButton>
+          </TabTrigger>
+
+          <TabTrigger name="messages" href="/messages" asChild>
+            <TabButton>Mensajes</TabButton>
+          </TabTrigger>
+
+          <TabTrigger name="profile" href="/profile" asChild>
+            <TabButton>Perfil</TabButton>
           </TabTrigger>
         </CustomTabList>
       </TabList>
@@ -34,85 +53,136 @@ export default function AppTabs() {
   );
 }
 
-type TabButtonProps = Omit<TabTriggerSlotProps, 'ref'> & Pick<ComponentProps<typeof Pressable>, 'ref'>;
-
-export function TabButton({ children, isFocused, ...props }: TabButtonProps) {
+function TabButton({
+  children,
+  isFocused,
+  ...props
+}: TabButtonProps) {
   return (
-    <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
-      <ThemedView
-        type={isFocused ? 'backgroundSelected' : 'backgroundElement'}
-        style={styles.tabButtonView}>
-        <ThemedText type="small" themeColor={isFocused ? 'text' : 'textSecondary'}>
+    <Pressable
+      {...props}
+      style={({ pressed }) => [
+        styles.tabButton,
+        isFocused && styles.tabButtonActive,
+        pressed && styles.pressed,
+      ]}
+    >
+      <View style={styles.tabButtonContent}>
+        <View
+          style={[
+            styles.activeIndicator,
+            { opacity: isFocused ? 1 : 0 },
+          ]}
+        />
+
+        <Text
+          style={[
+            styles.tabLabel,
+            isFocused && styles.tabLabelActive,
+          ]}
+        >
           {children}
-        </ThemedText>
-      </ThemedView>
+        </Text>
+      </View>
     </Pressable>
   );
 }
 
-export function CustomTabList(props: TabListProps) {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
-
+function CustomTabList(props: TabListProps) {
   return (
-    <View {...props} style={styles.tabListContainer}>
-      <ThemedView type="backgroundElement" style={styles.innerContainer}>
-        <ThemedText type="smallBold" style={styles.brandText}>
-          Expo Starter
-        </ThemedText>
+    <View {...props} style={styles.navigationWrapper}>
+      <View style={styles.navigation}>
+        <View style={styles.logoContainer}>
+          <FormoLogo size={34} />
+        </View>
 
-        {props.children}
+        <View style={styles.tabsContainer}>
+          {props.children}
+        </View>
 
-        <ExternalLink href="https://docs.expo.dev" asChild>
-          <Pressable style={styles.externalPressable}>
-            <ThemedText type="link">Docs</ThemedText>
-            <SymbolView
-              tintColor={colors.text}
-              name={{ ios: 'arrow.up.right.square', web: 'link' }}
-              size={12}
-            />
-          </Pressable>
-        </ExternalLink>
-      </ThemedView>
+        <View style={styles.taglineContainer}>
+          <View style={styles.taglineDot} />
+        </View>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  tabListContainer: {
+  tabSlot: {
+    minHeight: '100%',
+    paddingBottom: 92,
+  },
+  navigationWrapper: {
     position: 'absolute',
-    width: '100%',
-    padding: Spacing.three,
-    justifyContent: 'center',
+    bottom: 0,
+    left: 0,
+    right: 0,
     alignItems: 'center',
-    flexDirection: 'row',
-  },
-  innerContainer: {
+    paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
+    backgroundColor: Colors.light.backgroundElement,
+    borderTopWidth: 1,
+    borderTopColor: Colors.light.border,
+  },
+  navigation: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    minHeight: 64,
     flexDirection: 'row',
     alignItems: 'center',
-    flexGrow: 1,
-    gap: Spacing.two,
-    maxWidth: MaxContentWidth,
+    justifyContent: 'space-between',
+    gap: Spacing.three,
   },
-  brandText: {
-    marginRight: 'auto',
+  logoContainer: {
+    flexShrink: 0,
+  },
+  tabsContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.one,
+  },
+  tabButton: {
+    minHeight: 44,
+    paddingHorizontal: Spacing.three,
+    justifyContent: 'center',
+    borderRadius: Radius.medium,
+  },
+  tabButtonActive: {
+    backgroundColor: Colors.light.backgroundSelected,
+  },
+  tabButtonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  activeIndicator: {
+    width: 5,
+    height: 5,
+    borderRadius: Radius.full,
+    backgroundColor: Brand.turquoise,
+  },
+  tabLabel: {
+    color: Colors.light.textSecondary,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  tabLabelActive: {
+    color: Brand.primary,
+  },
+  taglineContainer: {
+    width: 12,
+    alignItems: 'center',
+  },
+  taglineDot: {
+    width: 8,
+    height: 8,
+    borderRadius: Radius.full,
+    backgroundColor: Brand.turquoise,
   },
   pressed: {
-    opacity: 0.7,
-  },
-  tabButtonView: {
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.three,
-  },
-  externalPressable: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: Spacing.one,
-    marginLeft: Spacing.three,
+    opacity: 0.65,
   },
 });

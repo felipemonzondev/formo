@@ -13,22 +13,20 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
+import FormoLogo from '@/components/formo-logo';
+import {
+  Brand,
+  Colors,
+  Radius,
+  Spacing,
+} from '@/constants/theme';
 import {
   deleteService,
   getMyServices,
   type PublishedService,
 } from '@/data/service-store';
 
-const COLORS = {
-  primary: '#6654D9',
-  background: '#F7F7FC',
-  white: '#FFFFFF',
-  text: '#202033',
-  muted: '#85859A',
-  border: '#ECECF3',
-  accent: '#F0EDFF',
-  danger: '#D94C4C',
-};
+const C = Colors.light;
 
 export default function MyServicesScreen() {
   const [items, setItems] = useState<PublishedService[]>([]);
@@ -64,7 +62,10 @@ export default function MyServicesScreen() {
             try {
               await deleteService(service.id);
               await loadServices();
-              Alert.alert('Publicación eliminada', 'El servicio fue eliminado.');
+              Alert.alert(
+                'Publicación eliminada',
+                'El servicio fue eliminado correctamente.',
+              );
             } catch {
               Alert.alert('Error', 'No se pudo eliminar la publicación.');
             }
@@ -88,25 +89,37 @@ export default function MyServicesScreen() {
         </View>
 
         <View style={styles.statusBadge}>
+          <View style={styles.statusDot} />
           <Text style={styles.statusText}>Publicado</Text>
         </View>
       </View>
 
       <View style={styles.details}>
         <View style={styles.detailRow}>
-          <Ionicons name="location-outline" size={16} color={COLORS.muted} />
+          <Ionicons
+            name="location-outline"
+            size={17}
+            color={C.textSecondary}
+          />
           <Text style={styles.detailText}>{item.location}</Text>
         </View>
 
         <View style={styles.detailRow}>
-          <Ionicons name="cash-outline" size={16} color={COLORS.muted} />
+          <Ionicons
+            name="cash-outline"
+            size={17}
+            color={C.textSecondary}
+          />
           <Text style={styles.detailText}>{item.price}</Text>
         </View>
       </View>
 
       <View style={styles.actions}>
         <Pressable
-          style={styles.editButton}
+          style={({ pressed }) => [
+            styles.editButton,
+            pressed && styles.pressed,
+          ]}
           onPress={() =>
             router.push({
               pathname: '/edit-service/[id]',
@@ -114,12 +127,15 @@ export default function MyServicesScreen() {
             } as never)
           }
         >
-          <Ionicons name="create-outline" size={17} color={COLORS.primary} />
+          <Ionicons name="create-outline" size={18} color={Brand.primary} />
           <Text style={styles.editButtonText}>Editar</Text>
         </Pressable>
 
         <Pressable
-          style={styles.viewButton}
+          style={({ pressed }) => [
+            styles.viewButton,
+            pressed && styles.pressed,
+          ]}
           onPress={() =>
             router.push({
               pathname: '/service/[id]',
@@ -127,15 +143,20 @@ export default function MyServicesScreen() {
             })
           }
         >
-          <Ionicons name="eye-outline" size={17} color={COLORS.text} />
-          <Text style={styles.viewButtonText}>Ver</Text>
+          <Ionicons name="eye-outline" size={18} color={C.text} />
+          <Text style={styles.viewButtonText}>Ver publicación</Text>
         </Pressable>
 
         <Pressable
-          style={styles.deleteButton}
+          accessibilityRole="button"
+          accessibilityLabel={`Eliminar ${item.profession}`}
+          style={({ pressed }) => [
+            styles.deleteButton,
+            pressed && styles.pressed,
+          ]}
           onPress={() => confirmDelete(item)}
         >
-          <Ionicons name="trash-outline" size={17} color={COLORS.danger} />
+          <Ionicons name="trash-outline" size={18} color={C.danger} />
         </Pressable>
       </View>
     </View>
@@ -144,74 +165,136 @@ export default function MyServicesScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.header}>
-        <Pressable style={styles.backButton} onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={22} color={COLORS.text} />
+        <Pressable
+          style={({ pressed }) => [
+            styles.backButton,
+            pressed && styles.pressed,
+          ]}
+          onPress={() => router.back()}
+        >
+          <Ionicons name="arrow-back" size={21} color={C.text} />
         </Pressable>
 
-        <View style={styles.headerText}>
-          <Text style={styles.title}>Mis servicios</Text>
-          <Text style={styles.subtitle}>
-            Administrá tus publicaciones.
-          </Text>
+        <View style={styles.headerLogo}>
+          <FormoLogo size={33} />
         </View>
       </View>
 
-      {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
-          <Text style={styles.loadingText}>Cargando publicaciones...</Text>
-        </View>
-      ) : (
-        <FlatList
-          data={items}
-          keyExtractor={(item) => item.id}
-          renderItem={renderService}
-          contentContainerStyle={[
-            styles.list,
-            items.length === 0 && styles.emptyList,
-          ]}
-          showsVerticalScrollIndicator={false}
-          ListHeaderComponent={
-            <View>
-              {items.length > 0 && (
-                <Text style={styles.count}>
-                  {items.length}{' '}
-                  {items.length === 1 ? 'publicación' : 'publicaciones'}
-                </Text>
-              )}
+      <FlatList
+        data={loading ? [] : items}
+        keyExtractor={(item) => item.id}
+        renderItem={renderService}
+        contentContainerStyle={[
+          styles.list,
+          !loading && items.length === 0 && styles.emptyList,
+        ]}
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={
+          <View style={styles.intro}>
+            <Text style={styles.eyebrow}>TU ACTIVIDAD</Text>
+            <Text style={styles.title}>Mis servicios</Text>
+            <Text style={styles.subtitle}>
+              Administrá tus publicaciones y mantené actualizada tu oferta.
+            </Text>
+
+            {!loading && items.length > 0 && (
+              <View style={styles.summaryCard}>
+                <View style={styles.summaryIcon}>
+                  <Ionicons
+                    name="briefcase-outline"
+                    size={23}
+                    color={Brand.primary}
+                  />
+                </View>
+
+                <View style={styles.summaryInfo}>
+                  <Text style={styles.summaryNumber}>{items.length}</Text>
+                  <Text style={styles.summaryLabel}>
+                    {items.length === 1
+                      ? 'servicio publicado'
+                      : 'servicios publicados'}
+                  </Text>
+                </View>
+
+                <View style={styles.summaryStatus}>
+                  <View style={styles.statusDot} />
+                  <Text style={styles.summaryStatusText}>Activos</Text>
+                </View>
+              </View>
+            )}
+
+            {!loading && items.length > 0 && (
+              <Text style={styles.sectionTitle}>Tus publicaciones</Text>
+            )}
+          </View>
+        }
+        ListEmptyComponent={
+          loading ? (
+            <View style={styles.center}>
+              <ActivityIndicator size="large" color={Brand.primary} />
+              <Text style={styles.loadingText}>
+                Cargando tus publicaciones...
+              </Text>
             </View>
-          }
-          ListEmptyComponent={
+          ) : (
             <View style={styles.emptyContainer}>
-              <View style={styles.emptyIcon}>
-                <Ionicons
-                  name="briefcase-outline"
-                  size={38}
-                  color={COLORS.primary}
-                />
+              <View style={styles.emptyDecoration}>
+                <View style={styles.emptyIcon}>
+                  <Ionicons
+                    name="briefcase-outline"
+                    size={38}
+                    color={Brand.primary}
+                  />
+                </View>
+
+                <View style={styles.emptyPlus}>
+                  <Ionicons name="add" size={19} color={Brand.white} />
+                </View>
               </View>
 
               <Text style={styles.emptyTitle}>
-                Todavía no publicaste servicios
+                Tu próximo servicio empieza acá
               </Text>
 
               <Text style={styles.emptyDescription}>
-                Cuando publiques un servicio, vas a poder administrarlo desde acá.
+                Todavía no publicaste servicios. Compartí lo que sabés hacer y
+                conectá con personas de Formosa que necesitan tu trabajo.
               </Text>
 
               <Pressable
-                style={styles.publishButton}
+                style={({ pressed }) => [
+                  styles.publishButton,
+                  pressed && styles.pressed,
+                ]}
                 onPress={() => router.push('/publish')}
               >
-                <Ionicons name="add" size={20} color={COLORS.white} />
+                <Ionicons name="add" size={20} color={Brand.white} />
                 <Text style={styles.publishButtonText}>
                   Publicar un servicio
                 </Text>
               </Pressable>
             </View>
-          }
-        />
-      )}
+          )
+        }
+        ListFooterComponent={
+          !loading && items.length > 0 ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.addButton,
+                pressed && styles.pressed,
+              ]}
+              onPress={() => router.push('/publish')}
+            >
+              <Ionicons
+                name="add-circle-outline"
+                size={20}
+                color={Brand.primary}
+              />
+              <Text style={styles.addButtonText}>Agregar otro servicio</Text>
+            </Pressable>
+          ) : undefined
+        }
+      />
     </SafeAreaView>
   );
 }
@@ -219,65 +302,125 @@ export default function MyServicesScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.background,
+    backgroundColor: C.background,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 17,
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.two,
   },
   backButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
-    backgroundColor: COLORS.white,
+    width: 43,
+    height: 43,
+    borderRadius: Radius.medium,
+    backgroundColor: C.backgroundElement,
+    borderWidth: 1,
+    borderColor: C.border,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginRight: 13,
   },
-  headerText: {
-    flex: 1,
-  },
-  title: {
-    fontSize: 23,
-    fontWeight: '900',
-    color: COLORS.text,
-  },
-  subtitle: {
-    fontSize: 12,
-    color: COLORS.muted,
-    marginTop: 4,
+  headerLogo: {
+    alignItems: 'flex-end',
   },
   list: {
-    paddingHorizontal: 20,
-    paddingBottom: 35,
+    paddingHorizontal: Spacing.four,
+    paddingBottom: 40,
   },
-  count: {
-    color: COLORS.muted,
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: 13,
+  intro: {
+    paddingTop: Spacing.three,
+  },
+  eyebrow: {
+    color: Brand.turquoise,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 1.5,
+    marginBottom: 8,
+  },
+  title: {
+    fontSize: 29,
+    fontWeight: '900',
+    color: Brand.navy,
+    letterSpacing: -0.8,
+  },
+  subtitle: {
+    fontSize: 13,
+    lineHeight: 20,
+    color: C.textSecondary,
+    marginTop: 7,
+    maxWidth: 310,
+  },
+  summaryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: C.backgroundElement,
+    borderRadius: Radius.large,
+    borderWidth: 1,
+    borderColor: C.border,
+    padding: Spacing.three,
+    marginTop: Spacing.four,
+    marginBottom: Spacing.four,
+  },
+  summaryIcon: {
+    width: 47,
+    height: 47,
+    borderRadius: Radius.medium,
+    backgroundColor: C.backgroundSelected,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 13,
+  },
+  summaryInfo: {
+    flex: 1,
+  },
+  summaryNumber: {
+    fontSize: 23,
+    fontWeight: '900',
+    color: Brand.navy,
+  },
+  summaryLabel: {
+    fontSize: 11,
+    color: C.textSecondary,
+    marginTop: 2,
+  },
+  summaryStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#E8F7F1',
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    borderRadius: Radius.full,
+  },
+  summaryStatusText: {
+    fontSize: 10,
+    color: C.success,
+    fontWeight: '800',
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: Brand.navy,
+    marginBottom: Spacing.three,
   },
   serviceCard: {
-    backgroundColor: COLORS.white,
-    borderRadius: 18,
-    padding: 16,
+    backgroundColor: C.backgroundElement,
+    borderRadius: Radius.large,
+    padding: Spacing.three,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: 13,
+    borderColor: C.border,
+    marginBottom: Spacing.three,
   },
   cardTop: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   serviceIcon: {
-    width: 51,
-    height: 51,
-    borderRadius: 15,
-    backgroundColor: COLORS.accent,
+    width: 52,
+    height: 52,
+    borderRadius: Radius.medium,
+    backgroundColor: C.backgroundSelected,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -289,54 +432,65 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   category: {
-    color: COLORS.primary,
+    color: Brand.primary,
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '900',
     textTransform: 'uppercase',
-    marginBottom: 4,
+    marginBottom: 5,
+    letterSpacing: 0.5,
   },
   serviceTitle: {
     fontSize: 14,
     fontWeight: '900',
-    color: COLORS.text,
+    color: Brand.navy,
   },
   provider: {
     fontSize: 11,
-    color: COLORS.muted,
+    color: C.textSecondary,
     marginTop: 4,
   },
   statusBadge: {
-    backgroundColor: '#E9F7EF',
-    borderRadius: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#E8F7F1',
+    borderRadius: Radius.full,
     paddingHorizontal: 8,
     paddingVertical: 6,
   },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: C.success,
+  },
   statusText: {
-    color: '#229B68',
+    color: C.success,
     fontSize: 9,
-    fontWeight: '800',
+    fontWeight: '900',
   },
   details: {
     borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    marginTop: 15,
-    paddingTop: 12,
-    gap: 9,
+    borderTopColor: C.border,
+    marginTop: 16,
+    paddingTop: 13,
+    gap: 10,
   },
   detailRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 9,
   },
   detailText: {
-    fontSize: 11,
-    color: COLORS.muted,
+    fontSize: 12,
+    color: C.textSecondary,
+    flex: 1,
   },
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
-    marginTop: 15,
+    gap: 8,
+    marginTop: 16,
   },
   editButton: {
     flex: 1,
@@ -344,46 +498,47 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: COLORS.accent,
-    borderRadius: 10,
-    paddingVertical: 11,
+    backgroundColor: C.backgroundSelected,
+    borderRadius: Radius.medium,
+    paddingVertical: 12,
   },
   editButtonText: {
-    color: COLORS.primary,
+    color: Brand.primary,
     fontSize: 11,
-    fontWeight: '800',
+    fontWeight: '900',
   },
   viewButton: {
-    flex: 1,
+    flex: 1.3,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: COLORS.background,
-    borderRadius: 10,
-    paddingVertical: 11,
+    backgroundColor: C.background,
+    borderRadius: Radius.medium,
+    paddingVertical: 12,
   },
   viewButtonText: {
-    color: COLORS.text,
+    color: C.text,
     fontSize: 11,
     fontWeight: '800',
   },
   deleteButton: {
-    width: 42,
-    height: 40,
+    width: 43,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: Radius.medium,
     backgroundColor: '#FFF0F0',
   },
   center: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingVertical: 70,
     gap: 12,
   },
   loadingText: {
-    color: COLORS.muted,
+    color: C.textSecondary,
     fontSize: 12,
   },
   emptyList: {
@@ -393,45 +548,83 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 20,
-    paddingBottom: 60,
+    paddingHorizontal: 12,
+    paddingTop: 55,
+    paddingBottom: 70,
+  },
+  emptyDecoration: {
+    position: 'relative',
+    marginBottom: 25,
   },
   emptyIcon: {
-    width: 85,
-    height: 85,
-    borderRadius: 26,
-    backgroundColor: COLORS.accent,
+    width: 94,
+    height: 94,
+    borderRadius: 30,
+    backgroundColor: C.backgroundSelected,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 20,
+  },
+  emptyPlus: {
+    position: 'absolute',
+    right: -5,
+    bottom: -5,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: Brand.turquoise,
+    borderWidth: 3,
+    borderColor: C.background,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   emptyTitle: {
-    fontSize: 17,
+    fontSize: 19,
     fontWeight: '900',
-    color: COLORS.text,
+    color: Brand.navy,
     textAlign: 'center',
   },
   emptyDescription: {
     fontSize: 12,
-    color: COLORS.muted,
+    color: C.textSecondary,
     textAlign: 'center',
-    lineHeight: 19,
-    marginTop: 9,
-    maxWidth: 280,
+    lineHeight: 20,
+    marginTop: 10,
+    maxWidth: 300,
   },
   publishButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderRadius: 13,
-    marginTop: 22,
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: Brand.primary,
+    paddingHorizontal: 22,
+    paddingVertical: 15,
+    borderRadius: Radius.medium,
+    marginTop: 24,
   },
   publishButtonText: {
-    color: COLORS.white,
+    color: Brand.white,
     fontSize: 12,
     fontWeight: '900',
+  },
+  addButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: C.backgroundElement,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: Radius.medium,
+    paddingVertical: 15,
+    marginTop: 2,
+  },
+  addButtonText: {
+    color: Brand.primary,
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  pressed: {
+    opacity: 0.75,
   },
 });

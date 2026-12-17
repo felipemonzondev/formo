@@ -1,3 +1,4 @@
+
 import { useCallback, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
@@ -13,7 +14,15 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 
+import FormoLogo from '@/components/formo-logo';
+import {
+  Brand,
+  Colors,
+  Radius,
+  Spacing,
+} from '@/constants/theme';
 import {
   Conversation,
   ConversationMessage,
@@ -22,24 +31,13 @@ import {
   sendMessage,
 } from '@/data/conversations';
 
-const COLORS = {
-  primary: '#6654D9',
-  background: '#F7F7FC',
-  white: '#FFFFFF',
-  text: '#202033',
-  muted: '#85859A',
-  border: '#ECECF3',
-  accent: '#F0EDFF',
-  sent: '#6654D9',
-  received: '#FFFFFF',
-};
+const C = Colors.light;
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const [conversation, setConversation] =
     useState<Conversation | null>(null);
-
   const [messageText, setMessageText] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -71,9 +69,7 @@ export default function ChatScreen() {
   const handleSendMessage = async () => {
     const cleanText = messageText.trim();
 
-    if (!cleanText || sending) {
-      return;
-    }
+    if (!cleanText || sending) return;
 
     try {
       setSending(true);
@@ -104,6 +100,16 @@ export default function ChatScreen() {
           isMine ? styles.myMessageRow : styles.theirMessageRow,
         ]}
       >
+        {!isMine && (
+          <View style={styles.messageAvatar}>
+            <Ionicons
+              name="person"
+              size={13}
+              color={Brand.primary}
+            />
+          </View>
+        )}
+
         <View
           style={[
             styles.messageBubble,
@@ -119,17 +125,27 @@ export default function ChatScreen() {
             {item.text}
           </Text>
 
-          <Text
-            style={[
-              styles.messageTime,
-              isMine ? styles.myMessageTime : styles.theirMessageTime,
-            ]}
-          >
-            {new Date(item.createdAt).toLocaleTimeString('es-AR', {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
-          </Text>
+          <View style={styles.messageFooter}>
+            <Text
+              style={[
+                styles.messageTime,
+                isMine ? styles.myMessageTime : styles.theirMessageTime,
+              ]}
+            >
+              {new Date(item.createdAt).toLocaleTimeString('es-AR', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </Text>
+
+            {isMine && (
+              <Ionicons
+                name="checkmark-done"
+                size={14}
+                color="#C8D9FF"
+              />
+            )}
+          </View>
         </View>
       </View>
     );
@@ -137,9 +153,12 @@ export default function ChatScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
+          <ActivityIndicator size="large" color={Brand.primary} />
+          <Text style={styles.loadingText}>
+            Cargando conversación...
+          </Text>
         </View>
       </SafeAreaView>
     );
@@ -147,10 +166,22 @@ export default function ChatScreen() {
 
   if (!conversation) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
         <View style={styles.center}>
+          <View style={styles.errorIcon}>
+            <Ionicons
+              name="chatbubble-ellipses-outline"
+              size={34}
+              color={Brand.primary}
+            />
+          </View>
+
           <Text style={styles.errorTitle}>
             Conversación no encontrada
+          </Text>
+
+          <Text style={styles.errorDescription}>
+            No pudimos encontrar este chat.
           </Text>
 
           <Pressable
@@ -177,8 +208,14 @@ export default function ChatScreen() {
           <Pressable
             style={styles.backIcon}
             onPress={() => router.back()}
+            accessibilityRole="button"
+            accessibilityLabel="Volver a mensajes"
           >
-            <Text style={styles.backIconText}>‹</Text>
+            <Ionicons
+              name="arrow-back"
+              size={21}
+              color={C.text}
+            />
           </Pressable>
 
           <View style={styles.avatar}>
@@ -188,14 +225,31 @@ export default function ChatScreen() {
           </View>
 
           <View style={styles.headerInfo}>
-            <Text style={styles.providerName}>
+            <Text style={styles.providerName} numberOfLines={1}>
               {conversation.providerName}
             </Text>
 
-            <Text style={styles.profession}>
+            <Text style={styles.profession} numberOfLines={1}>
               {conversation.profession}
             </Text>
           </View>
+
+          <View style={styles.brandMark}>
+            <FormoLogo size={30} showWordmark={false} />
+          </View>
+        </View>
+
+        <View style={styles.serviceBanner}>
+          <View style={styles.serviceBannerIcon}>
+            <Ionicons
+              name="shield-checkmark-outline"
+              size={17}
+              color={Brand.turquoise}
+            />
+          </View>
+          <Text style={styles.serviceBannerText}>
+            Conversación sobre un servicio de FORMO
+          </Text>
         </View>
 
         <View style={styles.chatContainer}>
@@ -207,14 +261,33 @@ export default function ChatScreen() {
                 </Text>
               </View>
 
+              <View style={styles.emptyBadge}>
+                <View style={styles.emptyDot} />
+                <Text style={styles.emptyBadgeText}>
+                  Nueva conversación
+                </Text>
+              </View>
+
               <Text style={styles.emptyTitle}>
                 ¡Iniciá la conversación!
               </Text>
 
               <Text style={styles.emptyDescription}>
                 Escribile a {conversation.providerName} para consultar
-                sobre este servicio.
+                sobre este servicio, conocer los detalles y coordinar.
               </Text>
+
+              <View style={styles.suggestionCard}>
+                <Ionicons
+                  name="chatbubble-ellipses-outline"
+                  size={18}
+                  color={Brand.primary}
+                />
+                <Text style={styles.suggestionText}>
+                  Podés consultar precios, disponibilidad y formas de
+                  trabajo.
+                </Text>
+              </View>
             </View>
           ) : (
             <FlatList
@@ -223,35 +296,50 @@ export default function ChatScreen() {
               renderItem={renderMessage}
               contentContainerStyle={styles.messagesList}
               showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
             />
           )}
         </View>
 
-        <View style={styles.inputContainer}>
-          <TextInput
-            style={styles.textInput}
-            placeholder="Escribí un mensaje..."
-            placeholderTextColor={COLORS.muted}
-            value={messageText}
-            onChangeText={setMessageText}
-            multiline
-            maxLength={2000}
-          />
+        <View style={styles.inputArea}>
+          <View style={styles.inputContainer}>
+            <TextInput
+              style={styles.textInput}
+              placeholder="Escribí un mensaje..."
+              placeholderTextColor={C.textSecondary}
+              value={messageText}
+              onChangeText={setMessageText}
+              multiline
+              maxLength={2000}
+              selectionColor={Brand.primary}
+            />
 
-          <Pressable
-            style={[
-              styles.sendButton,
-              (!messageText.trim() || sending) && styles.sendButtonDisabled,
-            ]}
-            onPress={handleSendMessage}
-            disabled={!messageText.trim() || sending}
-          >
-            {sending ? (
-              <ActivityIndicator color={COLORS.white} size="small" />
-            ) : (
-              <Text style={styles.sendButtonText}>➤</Text>
-            )}
-          </Pressable>
+            <Pressable
+              style={[
+                styles.sendButton,
+                (!messageText.trim() || sending) &&
+                  styles.sendButtonDisabled,
+              ]}
+              onPress={handleSendMessage}
+              disabled={!messageText.trim() || sending}
+              accessibilityRole="button"
+              accessibilityLabel="Enviar mensaje"
+            >
+              {sending ? (
+                <ActivityIndicator color={Brand.white} size="small" />
+              ) : (
+                <Ionicons
+                  name="send"
+                  size={19}
+                  color={Brand.white}
+                />
+              )}
+            </Pressable>
+          </View>
+
+          <Text style={styles.inputHint}>
+            Comunicáte directamente a través de FORMO.
+          </Text>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -261,7 +349,7 @@ export default function ChatScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.background,
+    backgroundColor: C.background,
   },
   keyboardContainer: {
     flex: 1,
@@ -269,29 +357,24 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    backgroundColor: COLORS.white,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 12,
+    backgroundColor: C.backgroundElement,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: C.border,
   },
   backIcon: {
-    width: 35,
+    width: 39,
     height: 42,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 8,
   },
-  backIconText: {
-    fontSize: 36,
-    color: COLORS.text,
-    lineHeight: 40,
-  },
   avatar: {
-    width: 45,
-    height: 45,
-    borderRadius: 16,
-    backgroundColor: COLORS.accent,
+    width: 46,
+    height: 46,
+    borderRadius: Radius.medium,
+    backgroundColor: C.backgroundSelected,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -303,25 +386,51 @@ const styles = StyleSheet.create({
     marginLeft: 12,
   },
   providerName: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '900',
-    color: COLORS.text,
+    color: C.text,
   },
   profession: {
-    fontSize: 12,
-    color: COLORS.muted,
-    marginTop: 3,
+    fontSize: 11,
+    color: C.textSecondary,
+    marginTop: 4,
+  },
+  brandMark: {
+    marginLeft: 8,
+  },
+  serviceBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 17,
+    paddingVertical: 10,
+    backgroundColor: '#E8F8F6',
+    gap: 9,
+  },
+  serviceBannerIcon: {
+    width: 27,
+    height: 27,
+    borderRadius: 9,
+    backgroundColor: C.backgroundElement,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  serviceBannerText: {
+    color: '#286E6B',
+    fontSize: 10,
+    fontWeight: '700',
   },
   chatContainer: {
     flex: 1,
   },
   messagesList: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 15,
     paddingVertical: 20,
   },
   messageRow: {
     flexDirection: 'row',
-    marginBottom: 13,
+    alignItems: 'flex-end',
+    marginBottom: 14,
+    gap: 7,
   },
   myMessageRow: {
     justifyContent: 'flex-end',
@@ -329,110 +438,168 @@ const styles = StyleSheet.create({
   theirMessageRow: {
     justifyContent: 'flex-start',
   },
+  messageAvatar: {
+    width: 26,
+    height: 26,
+    borderRadius: 10,
+    backgroundColor: C.backgroundSelected,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
   messageBubble: {
     maxWidth: '82%',
     paddingHorizontal: 15,
     paddingVertical: 11,
-    borderRadius: 17,
+    borderRadius: 18,
   },
   myMessage: {
-    backgroundColor: COLORS.sent,
-    borderBottomRightRadius: 4,
+    backgroundColor: Brand.primary,
+    borderBottomRightRadius: 5,
   },
   theirMessage: {
-    backgroundColor: COLORS.received,
+    backgroundColor: C.backgroundElement,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    borderBottomLeftRadius: 4,
+    borderColor: C.border,
+    borderBottomLeftRadius: 5,
   },
   messageText: {
-    fontSize: 14,
+    fontSize: 13,
     lineHeight: 20,
   },
   myMessageText: {
-    color: COLORS.white,
+    color: Brand.white,
   },
   theirMessageText: {
-    color: COLORS.text,
+    color: C.text,
+  },
+  messageFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 4,
+    marginTop: 6,
   },
   messageTime: {
-    fontSize: 10,
-    marginTop: 6,
-    textAlign: 'right',
+    fontSize: 9,
   },
   myMessageTime: {
-    color: '#DDD8FF',
+    color: '#D5E1FF',
   },
   theirMessageTime: {
-    color: COLORS.muted,
+    color: C.textSecondary,
   },
   emptyContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 35,
+    paddingHorizontal: 28,
   },
   emptyIcon: {
-    width: 85,
-    height: 85,
-    borderRadius: 28,
-    backgroundColor: COLORS.accent,
+    width: 88,
+    height: 88,
+    borderRadius: 29,
+    backgroundColor: C.backgroundSelected,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 17,
   },
   emptyEmoji: {
-    fontSize: 38,
+    fontSize: 39,
+  },
+  emptyBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#E8F8F6',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: Radius.full,
+    marginBottom: 15,
+  },
+  emptyDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: Brand.turquoise,
+  },
+  emptyBadgeText: {
+    color: '#286E6B',
+    fontSize: 10,
+    fontWeight: '800',
   },
   emptyTitle: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: '900',
-    color: COLORS.text,
+    color: C.text,
     textAlign: 'center',
   },
   emptyDescription: {
-    fontSize: 13,
-    lineHeight: 21,
-    color: COLORS.muted,
+    fontSize: 12,
+    lineHeight: 20,
+    color: C.textSecondary,
     textAlign: 'center',
     marginTop: 9,
+  },
+  suggestionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 14,
+    backgroundColor: C.backgroundElement,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: Radius.large,
+    marginTop: 23,
+  },
+  suggestionText: {
+    flex: 1,
+    color: C.textSecondary,
+    fontSize: 11,
+    lineHeight: 17,
+  },
+  inputArea: {
+    paddingHorizontal: 13,
+    paddingTop: 12,
+    paddingBottom: 10,
+    backgroundColor: C.backgroundElement,
+    borderTopWidth: 1,
+    borderTopColor: C.border,
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    backgroundColor: COLORS.white,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    gap: 10,
+    gap: 9,
   },
   textInput: {
     flex: 1,
-    minHeight: 46,
-    maxHeight: 110,
-    backgroundColor: COLORS.background,
-    borderRadius: 15,
+    minHeight: 47,
+    maxHeight: 115,
+    backgroundColor: C.background,
+    borderRadius: Radius.large,
+    borderWidth: 1,
+    borderColor: C.border,
     paddingHorizontal: 15,
     paddingVertical: 12,
-    fontSize: 14,
-    color: COLORS.text,
+    fontSize: 13,
+    color: C.text,
   },
   sendButton: {
-    width: 46,
-    height: 46,
-    borderRadius: 15,
-    backgroundColor: COLORS.primary,
+    width: 47,
+    height: 47,
+    borderRadius: Radius.medium,
+    backgroundColor: Brand.primary,
     justifyContent: 'center',
     alignItems: 'center',
   },
   sendButtonDisabled: {
-    opacity: 0.45,
+    opacity: 0.4,
   },
-  sendButtonText: {
-    color: COLORS.white,
-    fontSize: 20,
-    fontWeight: '900',
+  inputHint: {
+    fontSize: 9,
+    color: C.textSecondary,
+    marginTop: 8,
+    marginLeft: 3,
   },
   center: {
     flex: 1,
@@ -440,21 +607,41 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 25,
   },
+  loadingText: {
+    color: C.textSecondary,
+    fontSize: 12,
+    marginTop: 12,
+  },
+  errorIcon: {
+    width: 70,
+    height: 70,
+    borderRadius: 24,
+    backgroundColor: C.backgroundSelected,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
+  },
   errorTitle: {
     fontSize: 18,
     fontWeight: '900',
-    color: COLORS.text,
+    color: C.text,
     textAlign: 'center',
+  },
+  errorDescription: {
+    fontSize: 12,
+    color: C.textSecondary,
+    marginTop: 7,
   },
   backButton: {
     marginTop: 20,
     paddingHorizontal: 22,
     paddingVertical: 13,
-    backgroundColor: COLORS.primary,
-    borderRadius: 13,
+    backgroundColor: Brand.primary,
+    borderRadius: Radius.medium,
   },
   backButtonText: {
-    color: COLORS.white,
+    color: Brand.white,
     fontWeight: '800',
+    fontSize: 12,
   },
 });
