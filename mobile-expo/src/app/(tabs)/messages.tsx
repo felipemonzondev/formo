@@ -1,6 +1,6 @@
 ﻿
 import { useCallback, useState } from 'react';
-import { useFocusEffect, router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
   FlatList,
@@ -17,6 +17,7 @@ import { Brand, Colors, Radius, Spacing } from '@/constants/theme';
 import {
   Conversation,
   getConversations,
+  subscribeToConversations,
 } from '@/data/conversations';
 
 const COLORS = Colors.light;
@@ -39,7 +40,16 @@ export default function MessagesScreen() {
   useFocusEffect(
     useCallback(() => {
       setLoading(true);
-      loadConversations();
+
+      void loadConversations();
+
+      const unsubscribe = subscribeToConversations(() => {
+        void loadConversations();
+      });
+
+      return () => {
+        unsubscribe();
+      };
     }, [loadConversations]),
   );
 

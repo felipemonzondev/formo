@@ -1,6 +1,9 @@
-
-import { useCallback, useState } from 'react';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  router,
+  useFocusEffect,
+  useLocalSearchParams,
+} from 'expo-router';
 import {
   ActivityIndicator,
   Alert,
@@ -26,72 +29,103 @@ import {
 import {
   Conversation,
   ConversationMessage,
-  CURRENT_USER_ID,
   getConversation,
+  getCurrentUserId,
   sendMessage,
+  subscribeToConversation,
 } from '@/data/conversations';
 
 const C = Colors.light;
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const conversationId = Array.isArray(id) ? id[0] : id;
 
   const [conversation, setConversation] =
     useState<Conversation | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [messageText, setMessageText] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
 
   const loadConversation = useCallback(async () => {
+    if (!conversationId) {
+      setConversation(null);
+      setLoading(false);
+      return;
+    }
+
     try {
-      const data = await getConversation(id);
+      const [data, userId] = await Promise.all([
+        getConversation(conversationId),
+        getCurrentUserId(),
+      ]);
 
-      if (!data) {
-        setConversation(null);
-        return;
-      }
-
-      setConversation(data);
+      setCurrentUserId(userId);
+      setConversation(data || null);
     } catch (error) {
       console.error('Error cargando conversación:', error);
       Alert.alert('Error', 'No se pudo cargar la conversación.');
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [conversationId]);
 
   useFocusEffect(
     useCallback(() => {
-      loadConversation();
+      setLoading(true);
+      void loadConversation();
     }, [loadConversation]),
   );
+
+  useEffect(() => {
+    if (!conversationId) {
+      return;
+    }
+
+    const unsubscribe = subscribeToConversation(
+      conversationId,
+      () => {
+        void loadConversation();
+      },
+    );
+
+    return unsubscribe;
+  }, [conversationId, loadConversation]);
 
   const handleSendMessage = async () => {
     const cleanText = messageText.trim();
 
-    if (!cleanText || sending) return;
+    if (!cleanText || sending || !conversationId) {
+      return;
+    }
 
     try {
       setSending(true);
 
-      const updatedConversation = await sendMessage(id, cleanText);
+      const updatedConversation = await sendMessage(
+        conversationId,
+        cleanText,
+      );
 
       setConversation(updatedConversation);
       setMessageText('');
     } catch (error) {
       console.error('Error enviando mensaje:', error);
 
-      Alert.alert(
-        'No se pudo enviar',
-        'Ocurrió un problema al enviar el mensaje. Intentá nuevamente.',
-      );
+      const description =
+        error instanceof Error
+          ? error.message
+          : 'Ocurrió un problema al enviar el mensaje.';
+
+      Alert.alert('No se pudo enviar', description);
     } finally {
       setSending(false);
     }
   };
 
   const renderMessage = ({ item }: { item: ConversationMessage }) => {
-    const isMine = item.senderId === CURRENT_USER_ID;
+    const isMine = item.senderId === currentUserId;
 
     return (
       <View

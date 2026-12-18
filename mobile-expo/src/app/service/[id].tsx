@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
@@ -48,7 +47,7 @@ export default function ServiceDetailScreen() {
   }, [serviceId]);
 
   useEffect(() => {
-    loadService();
+    void loadService();
   }, [loadService]);
 
   const handleContact = async () => {
@@ -57,22 +56,19 @@ export default function ServiceDetailScreen() {
     try {
       setContacting(true);
 
-      const conversation = await startConversation({
-        id: service.id,
-        name: service.name,
-        profession: service.profession,
-        emoji: service.emoji,
-      });
+      const conversation = await startConversation(service.id);
 
       router.push({
         pathname: '/chat/[id]',
         params: { id: conversation.id },
       });
-    } catch {
-      Alert.alert(
-        'Error',
-        'No se pudo iniciar la conversación. Intentá nuevamente.',
-      );
+    } catch (error) {
+      const description =
+        error instanceof Error
+          ? error.message
+          : 'No se pudo iniciar la conversación. Intentá nuevamente.';
+
+      Alert.alert('Error', description);
     } finally {
       setContacting(false);
     }
