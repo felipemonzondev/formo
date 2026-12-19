@@ -1,5 +1,3 @@
-
-
 {
   "expo": {
     "name": "FORMO",
@@ -34,7 +32,8 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 120
         }
-      ]
+      ],
+      "expo-video"
     ],
     "experiments": {
       "typedRoutes": true,
