@@ -1,5 +1,4 @@
-
-import { NativeTabs } from 'expo-router/native-tabs';
+﻿import { NativeTabs } from 'expo-router/native-tabs';
 
 import { Colors } from '@/constants/theme';
 
@@ -22,19 +21,19 @@ export default function AppTabs() {
         />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="explore">
-        <NativeTabs.Trigger.Label>Explorar</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger name="market">
+        <NativeTabs.Trigger.Label>Mercado</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
-          sf="magnifyingglass"
-          drawable="ic_menu_search"
+          sf="storefront.fill"
+          drawable="ic_menu_view"
         />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="publish">
-        <NativeTabs.Trigger.Label>Publicar</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger name="events">
+        <NativeTabs.Trigger.Label>Eventos</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
-          sf="plus.circle.fill"
-          drawable="ic_input_add"
+          sf="calendar"
+          drawable="ic_menu_today"
         />
       </NativeTabs.Trigger>
 

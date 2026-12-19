@@ -1,4 +1,4 @@
-
+﻿
 import { useMemo, useState } from 'react';
 import { router } from 'expo-router';
 import {
@@ -38,14 +38,14 @@ const modules = [
     icon: 'storefront-outline',
     description: 'Descubrí negocios de Formosa.',
     color: '#E5F6F3',
-    available: false,
+    available: true,
   },
   {
     id: 'Eventos',
     icon: 'calendar-outline',
     description: 'Conocé actividades y eventos.',
     color: '#F0EDFF',
-    available: false,
+    available: true,
   },
   {
     id: 'Comunidad',
@@ -236,8 +236,12 @@ export default function HomeScreen() {
                   pressed && styles.pressed,
                 ]}
                 onPress={() => {
-                  if (module.available) {
+                  if (module.id === 'Servicios') {
                     openExplore();
+                  } else if (module.id === 'Comercios') {
+                    router.push('/market' as never);
+                  } else if (module.id === 'Eventos') {
+                    router.push('/events' as never);
                   }
                 }}
               >
@@ -833,3 +837,4 @@ const styles = StyleSheet.create({
     opacity: 0.78,
   },
 });
+
