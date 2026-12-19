@@ -16,56 +16,79 @@ import { Colors } from '@/constants/theme';
 
 export default function AuthCallbackScreen() {
   const url = Linking.useURL();
-  const processed = useRef(false);
+  const processedUrl = useRef('');
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
-    if (!url || processed.current) return;
+    if (!url) {
+      setLoading(false);
+      setError(
+        'No encontramos un enlace de confirmación válido.',
+      );
+      return;
+    }
+
+    const callbackUrl = url;
+
+    if (processedUrl.current === callbackUrl) return;
 
     let mounted = true;
-    processed.current = true;
+
+    processedUrl.current = callbackUrl;
 
     async function handleCallback() {
       try {
         setLoading(true);
         setError('');
 
-        if (!url) {
-          throw new Error('No se recibió el enlace de confirmación.');
-        }
+        const parsedUrl = new URL(callbackUrl);
 
-        const parsedUrl = new URL(url);
         const query = parsedUrl.searchParams;
+
         const hash = new URLSearchParams(
           parsedUrl.hash.replace(/^#/, ''),
         );
 
         const authError =
           query.get('error_description') ||
-          hash.get('error_description');
+          hash.get('error_description') ||
+          query.get('error') ||
+          hash.get('error');
 
         if (authError) {
-          throw new Error(authError);
+          throw new Error(
+            authError.replace(/\+/g, ' '),
+          );
         }
 
         const code = query.get('code');
 
         const tokenHash =
-          query.get('token_hash') || hash.get('token_hash');
+          query.get('token_hash') ||
+          hash.get('token_hash');
 
         const accessToken =
-          query.get('access_token') || hash.get('access_token');
+          query.get('access_token') ||
+          hash.get('access_token');
 
         const refreshToken =
-          query.get('refresh_token') || hash.get('refresh_token');
+          query.get('refresh_token') ||
+          hash.get('refresh_token');
+
+        const otpType =
+          query.get('type') ||
+          hash.get('type');
 
         if (code) {
           const { error: exchangeError } =
             await supabase.auth.exchangeCodeForSession(code);
 
-          if (exchangeError) throw exchangeError;
+          if (exchangeError) {
+            throw exchangeError;
+          }
         } else if (accessToken && refreshToken) {
           const { error: sessionError } =
             await supabase.auth.setSession({
@@ -73,10 +96,10 @@ export default function AuthCallbackScreen() {
               refresh_token: refreshToken,
             });
 
-          if (sessionError) throw sessionError;
+          if (sessionError) {
+            throw sessionError;
+          }
         } else if (tokenHash) {
-          const otpType = query.get('type') || hash.get('type');
-
           if (otpType !== 'email_change') {
             throw new Error(
               'El enlace no corresponde a una confirmación de cambio de correo.',
@@ -89,37 +112,35 @@ export default function AuthCallbackScreen() {
               type: 'email_change',
             });
 
-          if (verifyError) throw verifyError;
+          if (verifyError) {
+            throw verifyError;
+          }
         } else {
           throw new Error(
-            'El enlace de confirmación no contiene los datos necesarios.',
+            'El enlace de confirmación no contiene los datos necesarios. Solicitá uno nuevo.',
           );
         }
 
-        const { data: userData, error: userError } =
-          await supabase.auth.getUser();
+        const {
+          data: userData,
+          error: userError,
+        } = await supabase.auth.getUser();
 
-        if (userError) throw userError;
+        if (userError) {
+          throw userError;
+        }
 
-        if (!userData.user?.email_confirmed_at) {
+        const user = userData.user;
+
+        if (!user) {
           throw new Error(
-            'No pudimos confirmar tu correo electrónico.',
+            'No pudimos recuperar tu cuenta. Iniciá sesión nuevamente.',
           );
         }
 
-        const { error: refreshError } =
-          await supabase.auth.refreshSession();
-
-        if (refreshError) throw refreshError;
-
-        const { data: refreshedUser, error: refreshedError } =
-          await supabase.auth.getUser();
-
-        if (refreshedError) throw refreshedError;
-
-        if (refreshedUser.user?.is_anonymous) {
+        if (!user.email_confirmed_at) {
           throw new Error(
-            'El correo fue confirmado, pero todavía no pudimos actualizar tu sesión.',
+            'Todavía no pudimos confirmar tu correo electrónico.',
           );
         }
 
@@ -127,7 +148,12 @@ export default function AuthCallbackScreen() {
           router.replace('/complete-registration');
         }
       } catch (err) {
-        console.error('Error al confirmar el correo:', err);
+        console.error(
+          'Error al confirmar el correo:',
+          err,
+        );
+
+        processedUrl.current = '';
 
         if (mounted) {
           setError(
@@ -148,7 +174,19 @@ export default function AuthCallbackScreen() {
     return () => {
       mounted = false;
     };
-  }, [url]);
+  }, [url, retryCount]);
+
+  function retryConfirmation() {
+    if (!url) {
+      router.replace('/(tabs)/profile');
+      return;
+    }
+
+    processedUrl.current = '';
+    setError('');
+    setLoading(true);
+    setRetryCount((previous) => previous + 1);
+  }
 
   function returnToProfile() {
     router.replace('/(tabs)/profile');
@@ -172,6 +210,7 @@ export default function AuthCallbackScreen() {
 
           <Text style={styles.description}>
             Estamos confirmando tu dirección de correo electrónico.
+            Este proceso puede tardar unos segundos.
           </Text>
         </>
       ) : error ? (
@@ -186,9 +225,18 @@ export default function AuthCallbackScreen() {
 
           <Pressable
             style={styles.button}
-            onPress={returnToProfile}
+            onPress={retryConfirmation}
           >
             <Text style={styles.buttonText}>
+              Reintentar
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.secondaryButton}
+            onPress={returnToProfile}
+          >
+            <Text style={styles.secondaryButtonText}>
               Volver al perfil
             </Text>
           </Pressable>
@@ -231,9 +279,21 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     paddingHorizontal: 28,
     marginTop: 28,
+    minWidth: 190,
+    alignItems: 'center',
   },
   buttonText: {
     color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  secondaryButton: {
+    paddingVertical: 14,
+    paddingHorizontal: 24,
+    marginTop: 10,
+  },
+  secondaryButtonText: {
+    color: Colors.light.primary,
     fontSize: 15,
     fontWeight: '700',
   },

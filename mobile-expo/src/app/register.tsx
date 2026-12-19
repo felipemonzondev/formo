@@ -12,53 +12,97 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 
 import FormoLogo from '@/components/formo-logo';
 import { useAuth } from '@/contexts/auth-context';
-import { Colors } from '@/constants/theme';
+import type { AccountType } from '@/lib/auth';
+import { Brand, Colors, Radius } from '@/constants/theme';
 
 export default function RegisterScreen() {
   const { register } = useAuth();
 
-  const [name, setName] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
+  const [phone, setPhone] = useState('');
+
+  const [accountType, setAccountType] =
+    useState<AccountType | null>(null);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
 
   async function handleRegister() {
-    if (!name.trim() || !email.trim() || !password || !confirmPassword) {
-      setError('Completá todos los campos.');
+    if (loading) return;
+
+    const cleanFirstName = firstName.trim();
+    const cleanLastName = lastName.trim();
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanPhone = phone.trim();
+
+    setError('');
+
+    if (
+      !cleanFirstName ||
+      !cleanLastName ||
+      !cleanEmail ||
+      !cleanPhone
+    ) {
+      setError('Completá todos los campos para continuar.');
       return;
     }
 
-    if (password.length < 6) {
-      setError('La contraseña debe tener al menos 6 caracteres.');
+    if (!accountType) {
+      setError('Seleccioná qué querés hacer en FORMO.');
       return;
     }
 
-    if (password !== confirmPassword) {
-      setError('Las contraseñas no coinciden.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError('Ingresá un correo electrónico válido.');
+      return;
+    }
+
+    const phoneDigits = cleanPhone.replace(/\D/g, '');
+
+    if (phoneDigits.length < 8 || phoneDigits.length > 15) {
+      setError('Ingresá un número de teléfono válido.');
+      return;
+    }
+
+    if (cleanFirstName.length > 60 || cleanLastName.length > 60) {
+      setError('El nombre y el apellido no pueden superar los 60 caracteres.');
       return;
     }
 
     try {
       setLoading(true);
-      setError('');
 
-      await register(name, email, password);
+      await register({
+        firstName: cleanFirstName,
+        lastName: cleanLastName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        accountType,
+      });
+
       setSuccess(true);
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : 'No se pudo crear la cuenta.',
+          : 'No se pudo iniciar el registro.',
       );
     } finally {
       setLoading(false);
     }
+  }
+
+  function handleBack() {
+    if (loading) return;
+
+    router.replace('/(tabs)/profile');
   }
 
   return (
@@ -69,51 +113,215 @@ export default function RegisterScreen() {
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
         <View style={styles.content}>
           <FormoLogo size={48} />
 
           {success ? (
             <View style={styles.successContainer}>
-              <Text style={styles.successTitle}>
-                ¡Ya casi estás!
-              </Text>
+              <View style={styles.successIcon}>
+                <Ionicons
+                  name="mail-open-outline"
+                  size={34}
+                  color={Brand.primary}
+                />
+              </View>
+
+              <Text style={styles.title}>¡Ya casi estás!</Text>
+
               <Text style={styles.description}>
-                Creamos tu solicitud de registro. Revisá tu correo
-                electrónico para confirmar tu cuenta y poder iniciar
-                sesión en FORMO.
+                Enviamos un correo de verificación a:
               </Text>
+
+              <View style={styles.emailCard}>
+                <Ionicons
+                  name="mail-outline"
+                  size={20}
+                  color={Brand.primary}
+                />
+
+                <Text style={styles.emailText}>
+                  {email.trim().toLowerCase()}
+                </Text>
+              </View>
+
+              <Text style={styles.description}>
+                Abrí el mensaje de FORMO y tocá el enlace para
+                verificar tu dirección de correo electrónico.
+                Después vas a poder crear tu contraseña y
+                finalizar tu registro.
+              </Text>
+
+              <View style={styles.infoCard}>
+                <Ionicons
+                  name="information-circle-outline"
+                  size={21}
+                  color={Brand.primary}
+                />
+
+                <Text style={styles.infoText}>
+                  Si no aparece, revisá las carpetas de spam o
+                  correo no deseado. Abrí el enlace desde este
+                  mismo dispositivo para continuar.
+                </Text>
+              </View>
 
               <Pressable
                 style={styles.primaryButton}
-                onPress={() => router.replace('/login')}
+                onPress={() => router.replace('/(tabs)/profile')}
               >
                 <Text style={styles.primaryButtonText}>
-                  Ir a iniciar sesión
+                  Volver a FORMO
                 </Text>
               </Pressable>
             </View>
           ) : (
             <>
               <Text style={styles.title}>Creá tu cuenta</Text>
+
               <Text style={styles.description}>
-                Sumate a la comunidad que conecta servicios y
-                oportunidades en Formosa.
+                Sumate a la comunidad de servicios de Formosa.
+                Completá tus datos para comenzar.
               </Text>
 
+              <Text style={styles.sectionTitle}>
+                ¿Qué querés hacer en FORMO?
+              </Text>
+
+              <Pressable
+                style={[
+                  styles.roleCard,
+                  accountType === 'customer' &&
+                    styles.roleCardSelected,
+                ]}
+                onPress={() => setAccountType('customer')}
+                disabled={loading}
+                accessibilityRole="radio"
+                accessibilityState={{
+                  checked: accountType === 'customer',
+                  disabled: loading,
+                }}
+              >
+                <View style={styles.roleIcon}>
+                  <Ionicons
+                    name="search-outline"
+                    size={25}
+                    color={Brand.primary}
+                  />
+                </View>
+
+                <View style={styles.roleContent}>
+                  <Text style={styles.roleTitle}>
+                    Quiero contratar servicios
+                  </Text>
+
+                  <Text style={styles.roleDescription}>
+                    Encontrá profesionales, compará opciones y
+                    contactá personas que ofrecen servicios.
+                  </Text>
+                </View>
+
+                <Ionicons
+                  name={
+                    accountType === 'customer'
+                      ? 'radio-button-on'
+                      : 'radio-button-off'
+                  }
+                  size={22}
+                  color={
+                    accountType === 'customer'
+                      ? Brand.primary
+                      : Colors.light.textSecondary
+                  }
+                />
+              </Pressable>
+
+              <Pressable
+                style={[
+                  styles.roleCard,
+                  accountType === 'provider' &&
+                    styles.roleCardSelected,
+                ]}
+                onPress={() => setAccountType('provider')}
+                disabled={loading}
+                accessibilityRole="radio"
+                accessibilityState={{
+                  checked: accountType === 'provider',
+                  disabled: loading,
+                }}
+              >
+                <View style={[styles.roleIcon, styles.providerIcon]}>
+                  <Ionicons
+                    name="briefcase-outline"
+                    size={25}
+                    color={Brand.turquoise}
+                  />
+                </View>
+
+                <View style={styles.roleContent}>
+                  <Text style={styles.roleTitle}>
+                    Quiero ofrecer mis servicios
+                  </Text>
+
+                  <Text style={styles.roleDescription}>
+                    Publicá lo que sabés hacer, conseguí clientes
+                    y desarrollá tu actividad en Formosa.
+                  </Text>
+                </View>
+
+                <Ionicons
+                  name={
+                    accountType === 'provider'
+                      ? 'radio-button-on'
+                      : 'radio-button-off'
+                  }
+                  size={22}
+                  color={
+                    accountType === 'provider'
+                      ? Brand.primary
+                      : Colors.light.textSecondary
+                  }
+                />
+              </Pressable>
+
               <View style={styles.form}>
-                <Text style={styles.label}>Nombre completo</Text>
+                <Text style={styles.label}>Nombre</Text>
+
                 <TextInput
                   style={styles.input}
                   placeholder="Tu nombre"
                   placeholderTextColor="#94A3B8"
-                  value={name}
-                  onChangeText={setName}
+                  value={firstName}
+                  onChangeText={setFirstName}
                   autoCapitalize="words"
-                  autoComplete="name"
+                  autoComplete="given-name"
+                  returnKeyType="next"
+                  maxLength={60}
+                  editable={!loading}
+                  accessibilityLabel="Nombre"
                 />
 
-                <Text style={styles.label}>Correo electrónico</Text>
+                <Text style={styles.label}>Apellido</Text>
+
+                <TextInput
+                  style={styles.input}
+                  placeholder="Tu apellido"
+                  placeholderTextColor="#94A3B8"
+                  value={lastName}
+                  onChangeText={setLastName}
+                  autoCapitalize="words"
+                  autoComplete="family-name"
+                  returnKeyType="next"
+                  maxLength={60}
+                  editable={!loading}
+                  accessibilityLabel="Apellido"
+                />
+
+                <Text style={styles.label}>
+                  Correo electrónico
+                </Text>
+
                 <TextInput
                   style={styles.input}
                   placeholder="tu@email.com"
@@ -124,53 +332,74 @@ export default function RegisterScreen() {
                   autoCapitalize="none"
                   autoCorrect={false}
                   autoComplete="email"
+                  keyboardAppearance="light"
+                  returnKeyType="next"
+                  editable={!loading}
+                  accessibilityLabel="Correo electrónico"
                 />
 
-                <Text style={styles.label}>Contraseña</Text>
+                <Text style={styles.label}>
+                  Número de teléfono
+                </Text>
+
                 <TextInput
                   style={styles.input}
-                  placeholder="Mínimo 6 caracteres"
+                  placeholder="Ej. 3704 123456"
                   placeholderTextColor="#94A3B8"
-                  value={password}
-                  onChangeText={setPassword}
-                  secureTextEntry
-                  autoCapitalize="none"
-                  autoComplete="new-password"
+                  value={phone}
+                  onChangeText={setPhone}
+                  keyboardType="phone-pad"
+                  autoComplete="tel"
+                  returnKeyType="done"
+                  editable={!loading}
+                  accessibilityLabel="Número de teléfono"
                 />
 
-                <Text style={styles.label}>Repetir contraseña</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Volvé a ingresar tu contraseña"
-                  placeholderTextColor="#94A3B8"
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                  secureTextEntry
-                  autoCapitalize="none"
-                  autoComplete="new-password"
-                />
+                <Text style={styles.passwordHint}>
+                  Después de verificar tu correo, vas a crear
+                  una contraseña para proteger tu cuenta.
+                </Text>
 
-                {error ? <Text style={styles.error}>{error}</Text> : null}
+                {error ? (
+                  <Text
+                    style={styles.error}
+                    accessibilityRole="alert"
+                  >
+                    {error}
+                  </Text>
+                ) : null}
 
                 <Pressable
-                  style={[styles.primaryButton, loading && styles.disabled]}
+                  style={[
+                    styles.primaryButton,
+                    loading && styles.disabled,
+                  ]}
                   onPress={handleRegister}
                   disabled={loading}
+                  accessibilityRole="button"
                 >
                   {loading ? (
                     <ActivityIndicator color="#FFFFFF" />
                   ) : (
                     <Text style={styles.primaryButtonText}>
-                      Crear cuenta
+                      Crear cuenta y verificar correo
                     </Text>
                   )}
                 </Pressable>
               </View>
 
               <View style={styles.footer}>
-                <Text style={styles.footerText}>¿Ya tenés una cuenta?</Text>
-                <Pressable onPress={() => router.push('/login')}>
-                  <Text style={styles.link}>Iniciar sesión</Text>
+                <Text style={styles.footerText}>
+                  ¿Ya tenés una cuenta?
+                </Text>
+
+                <Pressable
+                  onPress={() => router.push('/login')}
+                  disabled={loading}
+                >
+                  <Text style={styles.link}>
+                    Iniciar sesión
+                  </Text>
                 </Pressable>
               </View>
             </>
@@ -178,7 +407,8 @@ export default function RegisterScreen() {
 
           <Pressable
             style={styles.backButton}
-            onPress={() => router.replace('/auth')}
+            onPress={handleBack}
+            disabled={loading}
           >
             <Text style={styles.backText}>Volver</Text>
           </Pressable>
@@ -196,7 +426,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    padding: 28,
+    padding: 24,
   },
   content: {
     width: '100%',
@@ -207,21 +437,68 @@ const styles = StyleSheet.create({
     color: Colors.light.text,
     fontSize: 27,
     fontWeight: '800',
-    marginTop: 38,
+    marginTop: 34,
     marginBottom: 10,
   },
   description: {
     color: Colors.light.textSecondary,
+    fontSize: 14,
+    lineHeight: 22,
+    marginBottom: 24,
+  },
+  sectionTitle: {
+    color: Colors.light.text,
     fontSize: 15,
-    lineHeight: 23,
-    marginBottom: 26,
+    fontWeight: '800',
+    marginBottom: 12,
+  },
+  roleCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    borderRadius: Radius.large,
+    padding: 14,
+    marginBottom: 11,
+  },
+  roleCardSelected: {
+    borderColor: Brand.primary,
+    backgroundColor: '#EAF0FF',
+  },
+  roleIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: '#EAF0FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  providerIcon: {
+    backgroundColor: '#E6F8F5',
+  },
+  roleContent: {
+    flex: 1,
+  },
+  roleTitle: {
+    color: Colors.light.text,
+    fontSize: 13,
+    fontWeight: '800',
+    marginBottom: 5,
+  },
+  roleDescription: {
+    color: Colors.light.textSecondary,
+    fontSize: 11,
+    lineHeight: 16,
   },
   form: {
     gap: 10,
+    marginTop: 17,
   },
   label: {
     color: Colors.light.text,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
     marginTop: 6,
   },
@@ -233,23 +510,29 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingHorizontal: 16,
     color: Colors.light.text,
-    fontSize: 15,
+    fontSize: 14,
+  },
+  passwordHint: {
+    color: Colors.light.textSecondary,
+    fontSize: 11,
+    lineHeight: 17,
+    marginTop: 5,
   },
   primaryButton: {
     height: 56,
     borderRadius: 16,
-    backgroundColor: Colors.light.primary,
+    backgroundColor: Brand.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 16,
+    marginTop: 13,
   },
   disabled: {
     opacity: 0.65,
   },
   primaryButtonText: {
     color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: 14,
+    fontWeight: '800',
   },
   error: {
     color: Colors.light.danger,
@@ -262,34 +545,69 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexWrap: 'wrap',
     gap: 5,
-    marginTop: 26,
+    marginTop: 25,
   },
   footerText: {
     color: Colors.light.textSecondary,
-    fontSize: 14,
+    fontSize: 13,
   },
   link: {
-    color: Colors.light.primary,
-    fontSize: 14,
+    color: Brand.primary,
+    fontSize: 13,
     fontWeight: '700',
   },
   successContainer: {
-    marginTop: 38,
+    marginTop: 34,
   },
-  successTitle: {
-    color: Colors.light.text,
-    fontSize: 27,
-    fontWeight: '800',
+  successIcon: {
+    width: 68,
+    height: 68,
+    borderRadius: 22,
+    backgroundColor: '#EAF0FF',
+    alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: 12,
+  },
+  emailCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    borderRadius: 14,
+    padding: 15,
+    marginBottom: 20,
+  },
+  emailText: {
+    flex: 1,
+    color: Colors.light.text,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  infoCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: '#EAF0FF',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 12,
+  },
+  infoText: {
+    flex: 1,
+    color: Colors.light.text,
+    fontSize: 12,
+    lineHeight: 18,
   },
   backButton: {
     alignSelf: 'center',
     padding: 16,
-    marginTop: 16,
+    marginTop: 12,
   },
   backText: {
     color: Colors.light.textSecondary,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
   },
 });

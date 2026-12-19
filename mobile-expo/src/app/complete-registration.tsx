@@ -12,27 +12,42 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 
 import FormoLogo from '@/components/formo-logo';
 import { useAuth } from '@/contexts/auth-context';
-import { Colors } from '@/constants/theme';
+import { Brand, Colors } from '@/constants/theme';
 
 export default function CompleteRegistrationScreen() {
-  const { completeGuestRegistration } = useAuth();
+  const { completeRegistration } = useAuth();
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  async function handleComplete() {
+  async function handleCompleteRegistration() {
+    if (loading) return;
+
+    setError('');
+
     if (!password || !confirmPassword) {
-      setError('Completá ambos campos.');
+      setError('Completá ambos campos de contraseña.');
       return;
     }
 
-    if (password.length < 6) {
-      setError('La contraseña debe tener al menos 6 caracteres.');
+    if (password.length < 8) {
+      setError('La contraseña debe tener al menos 8 caracteres.');
+      return;
+    }
+
+    if (!/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
+      setError(
+        'La contraseña debe incluir al menos una mayúscula y un número.',
+      );
       return;
     }
 
@@ -43,16 +58,15 @@ export default function CompleteRegistrationScreen() {
 
     try {
       setLoading(true);
-      setError('');
 
-      await completeGuestRegistration(password);
+      await completeRegistration(password);
 
       router.replace('/(tabs)/profile');
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : 'No se pudo completar el registro.',
+          : 'No se pudo completar el registro. Intentá nuevamente.',
       );
     } finally {
       setLoading(false);
@@ -61,75 +75,153 @@ export default function CompleteRegistrationScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={styles.keyboardContainer}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        <View style={styles.content}>
-          <FormoLogo size={52} />
+        <View style={styles.container}>
+          <FormoLogo size={58} />
 
-          <Text style={styles.title}>
-            Creá tu contraseña
-          </Text>
+          <View style={styles.content}>
+            <View style={styles.successIcon}>
+              <Ionicons
+                name="shield-checkmark-outline"
+                size={34}
+                color={Brand.primary}
+              />
+            </View>
 
-          <Text style={styles.description}>
-            Tu correo ya fue verificado. Elegí una contraseña para
-            completar tu cuenta de FORMO.
-          </Text>
+            <Text style={styles.title}>Correo verificado</Text>
 
-          <View style={styles.form}>
-            <Text style={styles.label}>
-              Contraseña
+            <Text style={styles.description}>
+              Tu correo electrónico ya está confirmado. Ahora creá
+              una contraseña para proteger tu cuenta y finalizar tu
+              registro en FORMO.
             </Text>
 
-            <TextInput
-              style={styles.input}
-              placeholder="Mínimo 6 caracteres"
-              placeholderTextColor="#94A3B8"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              autoCapitalize="none"
-              autoComplete="new-password"
-            />
+            <Text style={styles.label}>Crear contraseña</Text>
 
-            <Text style={styles.label}>
-              Repetir contraseña
+            <View style={styles.passwordContainer}>
+              <TextInput
+                style={styles.passwordInput}
+                placeholder="Mínimo 8 caracteres"
+                placeholderTextColor="#94A3B8"
+                value={password}
+                onChangeText={(value) => {
+                  setPassword(value);
+                  setError('');
+                }}
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="new-password"
+                textContentType="newPassword"
+                maxLength={128}
+                editable={!loading}
+                returnKeyType="next"
+                accessibilityLabel="Crear contraseña"
+              />
+
+              <Pressable
+                onPress={() => setShowPassword((value) => !value)}
+                hitSlop={10}
+                disabled={loading}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  showPassword
+                    ? 'Ocultar contraseña'
+                    : 'Mostrar contraseña'
+                }
+              >
+                <Ionicons
+                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={21}
+                  color={Colors.light.textSecondary}
+                />
+              </Pressable>
+            </View>
+
+            <Text style={styles.label}>Confirmar contraseña</Text>
+
+            <View style={styles.passwordContainer}>
+              <TextInput
+                style={styles.passwordInput}
+                placeholder="Repetí tu contraseña"
+                placeholderTextColor="#94A3B8"
+                value={confirmPassword}
+                onChangeText={(value) => {
+                  setConfirmPassword(value);
+                  setError('');
+                }}
+                secureTextEntry={!showConfirmPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="new-password"
+                textContentType="newPassword"
+                maxLength={128}
+                editable={!loading}
+                returnKeyType="done"
+                onSubmitEditing={handleCompleteRegistration}
+                accessibilityLabel="Confirmar contraseña"
+              />
+
+              <Pressable
+                onPress={() =>
+                  setShowConfirmPassword((value) => !value)
+                }
+                hitSlop={10}
+                disabled={loading}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  showConfirmPassword
+                    ? 'Ocultar confirmación de contraseña'
+                    : 'Mostrar confirmación de contraseña'
+                }
+              >
+                <Ionicons
+                  name={
+                    showConfirmPassword
+                      ? 'eye-off-outline'
+                      : 'eye-outline'
+                  }
+                  size={21}
+                  color={Colors.light.textSecondary}
+                />
+              </Pressable>
+            </View>
+
+            <Text style={styles.hint}>
+              Usá al menos 8 caracteres, una mayúscula y un número.
             </Text>
-
-            <TextInput
-              style={styles.input}
-              placeholder="Volvé a ingresar tu contraseña"
-              placeholderTextColor="#94A3B8"
-              value={confirmPassword}
-              onChangeText={setConfirmPassword}
-              secureTextEntry
-              autoCapitalize="none"
-              autoComplete="new-password"
-            />
 
             {error ? (
-              <Text style={styles.error}>
+              <Text
+                style={styles.error}
+                accessibilityRole="alert"
+              >
                 {error}
               </Text>
             ) : null}
 
             <Pressable
               style={[
-                styles.primaryButton,
+                styles.button,
                 loading && styles.disabled,
               ]}
-              onPress={handleComplete}
+              onPress={handleCompleteRegistration}
               disabled={loading}
+              accessibilityRole="button"
+              accessibilityLabel="Finalizar registro"
             >
               {loading ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
-                <Text style={styles.primaryButtonText}>
-                  Completar registro
+                <Text style={styles.buttonText}>
+                  Finalizar registro
                 </Text>
               )}
             </Pressable>
@@ -141,72 +233,96 @@ export default function CompleteRegistrationScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
+  keyboardContainer: {
     flex: 1,
     backgroundColor: Colors.light.background,
   },
   scrollContent: {
     flexGrow: 1,
+  },
+  container: {
+    flexGrow: 1,
+    alignItems: 'center',
     justifyContent: 'center',
-    padding: 28,
+    padding: 24,
+    paddingVertical: 36,
   },
   content: {
     width: '100%',
     maxWidth: 440,
-    alignSelf: 'center',
+  },
+  successIcon: {
+    width: 68,
+    height: 68,
+    borderRadius: 22,
+    backgroundColor: '#EAF0FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 38,
+    marginBottom: 10,
   },
   title: {
     color: Colors.light.text,
-    fontSize: 27,
+    fontSize: 25,
     fontWeight: '800',
-    marginTop: 38,
+    marginTop: 18,
     marginBottom: 10,
   },
   description: {
     color: Colors.light.textSecondary,
-    fontSize: 15,
-    lineHeight: 23,
-    marginBottom: 26,
-  },
-  form: {
-    gap: 10,
+    fontSize: 14,
+    lineHeight: 22,
+    marginBottom: 22,
   },
   label: {
     color: Colors.light.text,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
-    marginTop: 6,
+    marginTop: 12,
+    marginBottom: 8,
   },
-  input: {
-    height: 52,
+  passwordContainer: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: Colors.light.border,
     borderRadius: 14,
     paddingHorizontal: 16,
+  },
+  passwordInput: {
+    flex: 1,
+    height: 50,
     color: Colors.light.text,
-    fontSize: 15,
+    fontSize: 14,
   },
-  primaryButton: {
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: Colors.light.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 16,
-  },
-  disabled: {
-    opacity: 0.65,
-  },
-  primaryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
+  hint: {
+    color: Colors.light.textSecondary,
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 9,
   },
   error: {
     color: Colors.light.danger,
     fontSize: 13,
     lineHeight: 19,
-    marginTop: 6,
+    marginTop: 12,
+  },
+  button: {
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: Brand.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 22,
+  },
+  disabled: {
+    opacity: 0.65,
+  },
+  buttonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
   },
 });

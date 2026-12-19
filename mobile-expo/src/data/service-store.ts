@@ -1,90 +1,254 @@
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
-import { services, type Service } from '@/data/services';
-import { CURRENT_USER_ID } from '@/data/conversations';
+import { supabase } from '@/lib/supabase';
+import type { Service } from '@/data/services';
 
 export type PublishedService = Service & {
   ownerId: string;
   createdAt: string;
 };
 
-const STORAGE_KEY = '@formo/published_services';
+type ServiceRow = {
+  id: string;
+  owner_id: string;
+  name: string;
+  profession: string;
+  category: string;
+  location: string;
+  price: string | null;
+  emoji: string;
+  description: string;
+  experience: string | null;
+  availability: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at?: string;
+};
 
-async function readPublishedServices(): Promise<PublishedService[]> {
-  try {
-    const stored = await AsyncStorage.getItem(STORAGE_KEY);
+type ProfileRow = {
+  first_name: string | null;
+  last_name: string | null;
+  full_name: string | null;
+};
 
-    if (!stored) {
-      return [];
-    }
+const CATEGORY_EMOJIS: Record<string, string> = {
+  Hogar: '🏠',
+  Construcción: '🧱',
+  Gastronomía: '🍽️',
+  Belleza: '💇',
+  Tecnología: '💻',
+  Transporte: '🚗',
+  Educación: '📚',
+  Otros: '🛠️',
+};
 
-    return JSON.parse(stored) as PublishedService[];
-  } catch {
-    return [];
+function getCategoryEmoji(category: string): string {
+  return CATEGORY_EMOJIS[category] || '🛠️';
+}
+
+function mapService(row: ServiceRow): PublishedService {
+  return {
+    id: row.id,
+    name: row.name,
+    profession: row.profession,
+    category: row.category,
+    location: row.location,
+    rating: 'Nuevo',
+    price: row.price || 'Consultar precio',
+    emoji: getCategoryEmoji(row.category),
+    featured: false,
+    description: row.description || '',
+    experience: row.experience || 'Experiencia no especificada',
+    availability:
+      row.availability || 'Consultar disponibilidad',
+    ownerId: row.owner_id,
+    createdAt: row.created_at,
+  };
+}
+
+function mapChanges(
+  changes: Partial<Omit<Service, 'id'>>,
+): Record<string, string | boolean> {
+  const payload: Record<string, string | boolean> = {};
+
+  if (changes.name !== undefined) {
+    payload.name = changes.name;
   }
+
+  if (changes.profession !== undefined) {
+    payload.profession = changes.profession;
+  }
+
+  if (changes.category !== undefined) {
+    payload.category = changes.category;
+    payload.emoji = getCategoryEmoji(changes.category);
+  }
+
+  if (changes.location !== undefined) {
+    payload.location = changes.location;
+  }
+
+  if (changes.price !== undefined) {
+    payload.price = changes.price;
+  }
+
+  if (changes.emoji !== undefined && changes.category === undefined) {
+    payload.emoji = changes.emoji;
+  }
+
+  if (changes.description !== undefined) {
+    payload.description = changes.description;
+  }
+
+  if (changes.experience !== undefined) {
+    payload.experience = changes.experience;
+  }
+
+  if (changes.availability !== undefined) {
+    payload.availability = changes.availability;
+  }
+
+  return payload;
 }
 
-async function savePublishedServices(
-  items: PublishedService[],
-): Promise<void> {
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+async function getProviderName(userId: string): Promise<string> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('first_name, last_name, full_name')
+    .eq('id', userId)
+    .maybeSingle();
+
+  if (error) {
+    throw error;
+  }
+
+  const profile = data as ProfileRow | null;
+
+  const firstName = profile?.first_name?.trim() || '';
+  const lastName = profile?.last_name?.trim() || '';
+
+  const fullName = `${firstName} ${lastName}`.trim();
+
+  if (fullName) {
+    return fullName;
+  }
+
+  if (profile?.full_name?.trim()) {
+    return profile.full_name.trim();
+  }
+
+  return 'Proveedor FORMO';
 }
 
-// Obtiene los servicios de ejemplo y las publicaciones guardadas.
+// Obtiene exclusivamente publicaciones reales y activas.
 export async function getServices(): Promise<Service[]> {
-  const publishedServices = await readPublishedServices();
+  const { data, error } = await supabase
+    .from('services')
+    .select('*')
+    .eq('is_active', true)
+    .order('created_at', { ascending: false });
 
-  return [...publishedServices, ...services];
+  if (error) {
+    throw error;
+  }
+
+  return ((data || []) as ServiceRow[]).map(mapService);
 }
 
-// Obtiene un servicio por su identificador.
+// Obtiene una publicación por su identificador.
 export async function getService(
   id: string,
 ): Promise<Service | undefined> {
-  const publishedServices = await readPublishedServices();
+  const { data, error } = await supabase
+    .from('services')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle();
 
-  const published = publishedServices.find(
-    (service) => service.id === id,
-  );
-
-  if (published) {
-    return published;
+  if (error) {
+    throw error;
   }
 
-  return services.find((service) => service.id === id);
+  if (!data) {
+    return undefined;
+  }
+
+  return mapService(data as ServiceRow);
 }
 
-// Obtiene únicamente las publicaciones del usuario local.
+// Obtiene las publicaciones del usuario autenticado.
 export async function getMyServices(): Promise<PublishedService[]> {
-  const publishedServices = await readPublishedServices();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
 
-  return publishedServices.filter(
-    (service) => service.ownerId === CURRENT_USER_ID,
-  );
+  if (authError) {
+    throw authError;
+  }
+
+  if (!user) {
+    return [];
+  }
+
+  const { data, error } = await supabase
+    .from('services')
+    .select('*')
+    .eq('owner_id', user.id)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    throw error;
+  }
+
+  return ((data || []) as ServiceRow[]).map(mapService);
 }
 
-// Crea una nueva publicación.
+// Crea una publicación en Supabase.
 export async function createService(
   data: Omit<Service, 'id' | 'rating' | 'featured'>,
 ): Promise<PublishedService> {
-  const publishedServices = await readPublishedServices();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
 
-  const newService: PublishedService = {
-    ...data,
-    id: `service-${Date.now()}`,
-    rating: 'Nuevo',
-    featured: false,
-    ownerId: CURRENT_USER_ID,
-    createdAt: new Date().toISOString(),
-  };
+  if (authError) {
+    throw authError;
+  }
 
-  await savePublishedServices([
-    newService,
-    ...publishedServices,
-  ]);
+  if (!user) {
+    throw new Error(
+      'Necesitás iniciar sesión para publicar un servicio.',
+    );
+  }
 
-  return newService;
+  const providerName = await getProviderName(user.id);
+
+  const { data: created, error } = await supabase
+    .from('services')
+    .insert({
+      owner_id: user.id,
+      name: providerName,
+      profession: data.profession.trim(),
+      category: data.category,
+      location: data.location.trim(),
+      price: data.price.trim() || 'Consultar precio',
+      emoji: getCategoryEmoji(data.category),
+      description: data.description.trim(),
+      experience:
+        data.experience.trim() || 'Experiencia no especificada',
+      availability:
+        data.availability.trim() || 'Consultar disponibilidad',
+      is_active: true,
+    })
+    .select('*')
+    .single();
+
+  if (error) {
+    throw error;
+  }
+
+  return mapService(created as ServiceRow);
 }
 
 // Actualiza una publicación propia.
@@ -92,51 +256,45 @@ export async function updateService(
   id: string,
   changes: Partial<Omit<Service, 'id'>>,
 ): Promise<PublishedService> {
-  const publishedServices = await readPublishedServices();
+  const payload = mapChanges(changes);
 
-  const index = publishedServices.findIndex(
-    (service) =>
-      service.id === id &&
-      service.ownerId === CURRENT_USER_ID,
-  );
-
-  if (index === -1) {
-    throw new Error('No se encontró tu publicación.');
+  if (Object.keys(payload).length === 0) {
+    throw new Error('No hay cambios para guardar.');
   }
 
-  const updatedService: PublishedService = {
-    ...publishedServices[index],
-    ...changes,
-    id: publishedServices[index].id,
-    ownerId: publishedServices[index].ownerId,
-    createdAt: publishedServices[index].createdAt,
-  };
+  const { data, error } = await supabase
+    .from('services')
+    .update({
+      ...payload,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .select('*')
+    .single();
 
-  const updatedServices = [...publishedServices];
-  updatedServices[index] = updatedService;
+  if (error) {
+    throw error;
+  }
 
-  await savePublishedServices(updatedServices);
-
-  return updatedService;
+  return mapService(data as ServiceRow);
 }
 
 // Elimina una publicación propia.
 export async function deleteService(id: string): Promise<void> {
-  const publishedServices = await readPublishedServices();
+  const { data, error } = await supabase
+    .from('services')
+    .delete()
+    .eq('id', id)
+    .select('id')
+    .maybeSingle();
 
-  const exists = publishedServices.some(
-    (service) =>
-      service.id === id &&
-      service.ownerId === CURRENT_USER_ID,
-  );
-
-  if (!exists) {
-    throw new Error('No se encontró tu publicación.');
+  if (error) {
+    throw error;
   }
 
-  const updatedServices = publishedServices.filter(
-    (service) => service.id !== id,
-  );
-
-  await savePublishedServices(updatedServices);
+  if (!data) {
+    throw new Error(
+      'No se encontró tu publicación o no tenés permiso para eliminarla.',
+    );
+  }
 }

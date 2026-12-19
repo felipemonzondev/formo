@@ -32,6 +32,8 @@ type UserProfile = {
   bio: string;
 };
 
+type AccountType = 'customer' | 'provider';
+
 const INITIAL_PROFILE: UserProfile = {
   name: '',
   phone: '',
@@ -44,6 +46,8 @@ export default function ProfileScreen() {
     user,
     isAuthenticated,
     loading: authLoading,
+    accountType,
+    changeAccountType,
     logout,
   } = useAuth();
 
@@ -52,6 +56,7 @@ export default function ProfileScreen() {
   const [saving, setSaving] = useState(false);
   const [serviceCount, setServiceCount] = useState(0);
   const [loadingServices, setLoadingServices] = useState(true);
+  const [changingAccountType, setChangingAccountType] = useState(false);
 
   const loadProfile = useCallback(async () => {
     try {
@@ -149,6 +154,57 @@ export default function ProfileScreen() {
                 'Error',
                 'No se pudo cerrar la sesión.',
               );
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleAccountTypeChange = (nextType: AccountType) => {
+    if (!isAuthenticated || !accountType || nextType === accountType) {
+      return;
+    }
+
+    const isProvider = nextType === 'provider';
+
+    Alert.alert(
+      isProvider ? 'Cambiar a proveedor' : 'Cambiar a cliente',
+      isProvider
+        ? 'Tu cuenta pasará a ser de proveedor. Vas a poder publicar y administrar tus servicios en FORMO.'
+        : 'Tu cuenta pasará a ser de cliente. Ya no vas a poder publicar ni administrar servicios mientras mantengas este tipo de cuenta. Tus publicaciones existentes no se eliminarán.',
+      [
+        {
+          text: 'Cancelar',
+          style: 'cancel',
+        },
+        {
+          text: 'Confirmar cambio',
+          onPress: async () => {
+            try {
+              setChangingAccountType(true);
+
+              await changeAccountType(nextType);
+
+              Alert.alert(
+                'Tipo de cuenta actualizado',
+                isProvider
+                  ? 'Ahora tu cuenta es de proveedor. Ya podés publicar servicios.'
+                  : 'Ahora tu cuenta es de cliente. Tus publicaciones anteriores se conservarán.',
+              );
+
+              if (!isProvider) {
+                router.replace('/profile');
+              }
+            } catch (error) {
+              const message =
+                error instanceof Error
+                  ? error.message
+                  : 'No se pudo actualizar tu tipo de cuenta.';
+
+              Alert.alert('Error', message);
+            } finally {
+              setChangingAccountType(false);
             }
           },
         },
@@ -432,6 +488,172 @@ export default function ProfileScreen() {
               </Pressable>
             )}
           </View>
+
+          {/* TIPO DE CUENTA */}
+
+          {isAuthenticated && (
+            <View style={styles.accountTypeCard}>
+              <View style={styles.accountTypeHeader}>
+                <View style={styles.accountTypeIcon}>
+                  <Ionicons
+                    name="swap-horizontal-outline"
+                    size={22}
+                    color={COLORS.primary}
+                  />
+                </View>
+
+                <View style={styles.accountTypeHeaderInfo}>
+                  <Text style={styles.sectionTitle}>
+                    Tipo de cuenta
+                  </Text>
+
+                  <Text style={styles.sectionSubtitle}>
+                    Elegí cómo querés participar en FORMO.
+                  </Text>
+                </View>
+              </View>
+
+              {accountType === null ? (
+                <View style={styles.accountTypeLoading}>
+                  <ActivityIndicator
+                    size="small"
+                    color={COLORS.primary}
+                  />
+                  <Text style={styles.accountTypeLoadingText}>
+                    Cargando tipo de cuenta...
+                  </Text>
+                </View>
+              ) : (
+                <>
+                  <Pressable
+                    style={[
+                      styles.accountTypeOption,
+                      accountType === 'customer' &&
+                        styles.accountTypeOptionSelected,
+                    ]}
+                    onPress={() =>
+                      handleAccountTypeChange('customer')
+                    }
+                    disabled={changingAccountType}
+                  >
+                    <View
+                      style={[
+                        styles.accountTypeOptionIcon,
+                        accountType === 'customer' &&
+                          styles.accountTypeOptionIconSelected,
+                      ]}
+                    >
+                      <Ionicons
+                        name="search-outline"
+                        size={21}
+                        color={
+                          accountType === 'customer'
+                            ? Brand.white
+                            : COLORS.primary
+                        }
+                      />
+                    </View>
+
+                    <View style={styles.accountTypeOptionInfo}>
+                      <Text style={styles.accountTypeOptionTitle}>
+                        Cliente
+                      </Text>
+
+                      <Text style={styles.accountTypeOptionDescription}>
+                        Buscá profesionales y contratá servicios.
+                      </Text>
+                    </View>
+
+                    {accountType === 'customer' ? (
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={22}
+                        color={Brand.turquoise}
+                      />
+                    ) : (
+                      <Ionicons
+                        name="radio-button-off"
+                        size={22}
+                        color={COLORS.textSecondary}
+                      />
+                    )}
+                  </Pressable>
+
+                  <Pressable
+                    style={[
+                      styles.accountTypeOption,
+                      accountType === 'provider' &&
+                        styles.accountTypeOptionSelected,
+                    ]}
+                    onPress={() =>
+                      handleAccountTypeChange('provider')
+                    }
+                    disabled={changingAccountType}
+                  >
+                    <View
+                      style={[
+                        styles.accountTypeOptionIcon,
+                        accountType === 'provider' &&
+                          styles.accountTypeOptionIconSelected,
+                      ]}
+                    >
+                      <Ionicons
+                        name="briefcase-outline"
+                        size={21}
+                        color={
+                          accountType === 'provider'
+                            ? Brand.white
+                            : COLORS.primary
+                        }
+                      />
+                    </View>
+
+                    <View style={styles.accountTypeOptionInfo}>
+                      <Text style={styles.accountTypeOptionTitle}>
+                        Proveedor
+                      </Text>
+
+                      <Text style={styles.accountTypeOptionDescription}>
+                        Ofrecé tus servicios y conectá con clientes.
+                      </Text>
+                    </View>
+
+                    {accountType === 'provider' ? (
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={22}
+                        color={Brand.turquoise}
+                      />
+                    ) : (
+                      <Ionicons
+                        name="radio-button-off"
+                        size={22}
+                        color={COLORS.textSecondary}
+                      />
+                    )}
+                  </Pressable>
+
+                  {changingAccountType && (
+                    <View style={styles.changingAccountType}>
+                      <ActivityIndicator
+                        size="small"
+                        color={COLORS.primary}
+                      />
+                      <Text style={styles.accountTypeLoadingText}>
+                        Actualizando tipo de cuenta...
+                      </Text>
+                    </View>
+                  )}
+
+                  <Text style={styles.accountTypeNote}>
+                    Podés cambiar esta configuración cuando quieras.
+                    Tus publicaciones existentes no se eliminan al
+                    cambiar a cliente.
+                  </Text>
+                </>
+              )}
+            </View>
+          )}
 
           {/* ACTIVIDAD */}
 
@@ -945,6 +1167,94 @@ const styles = StyleSheet.create({
     color: COLORS.danger,
     fontWeight: '800',
     fontSize: 13,
+  },
+  accountTypeCard: {
+    backgroundColor: Brand.white,
+    borderRadius: Radius.large,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 18,
+    marginTop: 18,
+  },
+  accountTypeHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 15,
+  },
+  accountTypeIcon: {
+    width: 45,
+    height: 45,
+    borderRadius: 14,
+    backgroundColor: COLORS.backgroundSelected,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  accountTypeHeaderInfo: {
+    flex: 1,
+  },
+  accountTypeOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: Radius.medium,
+    marginTop: 9,
+  },
+  accountTypeOptionSelected: {
+    borderColor: Brand.turquoise,
+    backgroundColor: '#F0FAF9',
+  },
+  accountTypeOptionIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    backgroundColor: COLORS.backgroundSelected,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  accountTypeOptionIconSelected: {
+    backgroundColor: COLORS.primary,
+  },
+  accountTypeOptionInfo: {
+    flex: 1,
+  },
+  accountTypeOptionTitle: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: COLORS.text,
+  },
+  accountTypeOptionDescription: {
+    fontSize: 11,
+    lineHeight: 16,
+    color: COLORS.textSecondary,
+    marginTop: 4,
+  },
+  accountTypeLoading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+    paddingVertical: 18,
+  },
+  accountTypeLoadingText: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+  },
+  changingAccountType: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+    paddingTop: 15,
+  },
+  accountTypeNote: {
+    fontSize: 10,
+    lineHeight: 16,
+    color: COLORS.textSecondary,
+    marginTop: 14,
   },
   quickSection: {
     marginTop: 27,

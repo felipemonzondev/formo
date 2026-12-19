@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 
 import FormoLogo from '@/components/formo-logo';
 import { useAuth } from '@/contexts/auth-context';
@@ -22,26 +23,40 @@ export default function LoginScreen() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   async function handleLogin() {
-    if (!email.trim() || !password) {
+    if (loading) return;
+
+    setError('');
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!normalizedEmail || !password) {
       setError('Completá tu correo electrónico y contraseña.');
+      return;
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailRegex.test(normalizedEmail)) {
+      setError('Ingresá un correo electrónico válido.');
       return;
     }
 
     try {
       setLoading(true);
-      setError('');
 
-      await login(email, password);
+      await login(normalizedEmail, password);
+
       router.replace('/(tabs)');
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : 'No se pudo iniciar sesión.',
+          : 'No se pudo iniciar sesión. Revisá tus datos e intentá nuevamente.',
       );
     } finally {
       setLoading(false);
@@ -56,47 +71,97 @@ export default function LoginScreen() {
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
         <View style={styles.content}>
           <FormoLogo size={48} />
 
           <Text style={styles.title}>Qué bueno tenerte de vuelta</Text>
+
           <Text style={styles.description}>
             Iniciá sesión para continuar conectándote con Formosa.
           </Text>
 
           <View style={styles.form}>
             <Text style={styles.label}>Correo electrónico</Text>
+
             <TextInput
               style={styles.input}
               placeholder="tu@email.com"
               placeholderTextColor="#94A3B8"
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(value) => {
+                setEmail(value);
+                setError('');
+              }}
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
               autoComplete="email"
+              textContentType="emailAddress"
+              editable={!loading}
+              maxLength={254}
+              returnKeyType="next"
+              accessibilityLabel="Correo electrónico"
             />
 
             <Text style={styles.label}>Contraseña</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Ingresá tu contraseña"
-              placeholderTextColor="#94A3B8"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              autoCapitalize="none"
-              autoComplete="password"
-            />
 
-            {error ? <Text style={styles.error}>{error}</Text> : null}
+            <View style={styles.passwordContainer}>
+              <TextInput
+                style={styles.passwordInput}
+                placeholder="Ingresá tu contraseña"
+                placeholderTextColor="#94A3B8"
+                value={password}
+                onChangeText={(value) => {
+                  setPassword(value);
+                  setError('');
+                }}
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="password"
+                textContentType="password"
+                editable={!loading}
+                returnKeyType="done"
+                onSubmitEditing={handleLogin}
+                accessibilityLabel="Contraseña"
+              />
+
+              <Pressable
+                onPress={() => setShowPassword((value) => !value)}
+                hitSlop={10}
+                disabled={loading}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  showPassword
+                    ? 'Ocultar contraseña'
+                    : 'Mostrar contraseña'
+                }
+              >
+                <Ionicons
+                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={21}
+                  color={Colors.light.textSecondary}
+                />
+              </Pressable>
+            </View>
+
+            {error ? (
+              <Text style={styles.error} accessibilityRole="alert">
+                {error}
+              </Text>
+            ) : null}
 
             <Pressable
-              style={[styles.primaryButton, loading && styles.disabled]}
+              style={[
+                styles.primaryButton,
+                loading && styles.disabled,
+              ]}
               onPress={handleLogin}
               disabled={loading}
+              accessibilityRole="button"
+              accessibilityLabel="Iniciar sesión"
             >
               {loading ? (
                 <ActivityIndicator color="#FFFFFF" />
@@ -109,8 +174,15 @@ export default function LoginScreen() {
           </View>
 
           <View style={styles.footer}>
-            <Text style={styles.footerText}>¿Todavía no tenés cuenta?</Text>
-            <Pressable onPress={() => router.push('/register')}>
+            <Text style={styles.footerText}>
+              ¿Todavía no tenés cuenta?
+            </Text>
+
+            <Pressable
+              onPress={() => router.push('/register')}
+              disabled={loading}
+              accessibilityRole="button"
+            >
               <Text style={styles.link}>Crear una cuenta</Text>
             </Pressable>
           </View>
@@ -118,6 +190,8 @@ export default function LoginScreen() {
           <Pressable
             style={styles.backButton}
             onPress={() => router.replace('/auth')}
+            disabled={loading}
+            accessibilityRole="button"
           >
             <Text style={styles.backText}>Volver</Text>
           </Pressable>
@@ -136,6 +210,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     padding: 28,
+    paddingVertical: 36,
   },
   content: {
     width: '100%',
@@ -171,6 +246,22 @@ const styles = StyleSheet.create({
     borderColor: Colors.light.border,
     borderRadius: 14,
     paddingHorizontal: 16,
+    color: Colors.light.text,
+    fontSize: 15,
+  },
+  passwordContainer: {
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+  },
+  passwordInput: {
+    flex: 1,
+    height: 52,
     color: Colors.light.text,
     fontSize: 15,
   },

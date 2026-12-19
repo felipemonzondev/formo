@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { router } from 'expo-router';
 import {
   ActivityIndicator,
@@ -13,15 +13,14 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import FormoLogo from '@/components/formo-logo';
 import { Brand, Colors, Radius, Spacing } from '@/constants/theme';
 import { createService } from '@/data/service-store';
+import { useAuth } from '@/contexts/auth-context';
 
-const PROFILE_STORAGE_KEY = '@formo/user_profile';
 const COLORS = Colors.light;
 
 const categories = [
@@ -35,13 +34,10 @@ const categories = [
   { id: 'Otros', icon: 'grid-outline' },
 ] as const;
 
-type StoredProfile = {
-  name?: string;
-  location?: string;
-};
-
 export default function PublishScreen() {
-  const [name, setName] = useState('');
+  const { user, isGuest, isAuthenticated, accountType, loading: authLoading } =
+    useAuth();
+
   const [profession, setProfession] = useState('');
   const [category, setCategory] = useState('Hogar');
   const [location, setLocation] = useState('Formosa Capital');
@@ -50,42 +46,15 @@ export default function PublishScreen() {
   const [experience, setExperience] = useState('');
   const [availability, setAvailability] = useState('');
   const [loading, setLoading] = useState(false);
-  const [profileLoaded, setProfileLoaded] = useState(false);
-
-  const loadProfile = useCallback(async () => {
-    try {
-      const stored = await AsyncStorage.getItem(PROFILE_STORAGE_KEY);
-
-      if (stored) {
-        const profile = JSON.parse(stored) as StoredProfile;
-
-        if (profile.name?.trim()) {
-          setName(profile.name.trim());
-        }
-
-        if (profile.location?.trim()) {
-          setLocation(profile.location.trim());
-        }
-      }
-    } catch {
-      Alert.alert(
-        'Aviso',
-        'No pudimos recuperar tus datos del perfil. Podés completarlos manualmente.',
-      );
-    } finally {
-      setProfileLoaded(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadProfile();
-  }, [loadProfile]);
 
   const handlePublish = async () => {
     if (loading) return;
 
-    if (!name.trim()) {
-      Alert.alert('Nombre requerido', 'Ingresá tu nombre y apellido.');
+    if (!isAuthenticated || accountType !== 'provider') {
+      Alert.alert(
+        'Cuenta de proveedor requerida',
+        'Para publicar un servicio necesitás una cuenta de proveedor.',
+      );
       return;
     }
 
@@ -126,7 +95,10 @@ export default function PublishScreen() {
       );
 
       await createService({
-        name: name.trim(),
+        name:
+          user?.user_metadata?.full_name?.trim() ||
+          user?.email ||
+          'Proveedor FORMO',
         profession: profession.trim(),
         category,
         location: location.trim(),
@@ -140,7 +112,7 @@ export default function PublishScreen() {
 
       Alert.alert(
         '¡Publicación creada!',
-        'Tu servicio ya está guardado y disponible en Explorar.',
+        'Tu servicio ya está guardado en FORMO y disponible en Explorar.',
         [
           {
             text: 'Ver servicios',
@@ -148,15 +120,62 @@ export default function PublishScreen() {
           },
         ],
       );
-    } catch {
+    } catch (error) {
+      console.error('Error al publicar servicio:', error);
+
       Alert.alert(
         'Error al publicar',
-        'No se pudo guardar tu publicación. Intentá nuevamente.',
+        'No se pudo guardar tu publicación. Verificá tu conexión e intentá nuevamente.',
       );
     } finally {
       setLoading(false);
     }
   };
+
+  if (authLoading) {
+    return (
+      <SafeAreaView style={styles.loadingScreen} edges={['top']}>
+        <ActivityIndicator size="large" color={COLORS.primary} />
+        <Text style={styles.loadingText}>Verificando tu cuenta...</Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (isGuest || !isAuthenticated) {
+    return (
+      <AccessMessage
+        icon="person-add-outline"
+        title="Creá tu cuenta"
+        description="Para ofrecer tus servicios en FORMO necesitás crear una cuenta. Registrate como proveedor y empezá a conectar con clientes de Formosa."
+        buttonText="Crear cuenta"
+        onPress={() => router.push('/register')}
+      />
+    );
+  }
+
+  if (accountType === null) {
+    return (
+      <AccessMessage
+        icon="time-outline"
+        title="Preparando tu cuenta"
+        description="Estamos recuperando la información de tu perfil. Volvé a intentarlo en unos instantes."
+        buttonText="Volver al inicio"
+        onPress={() => router.replace('/')}
+      />
+    );
+  }
+
+  if (accountType !== 'provider') {
+    return (
+      <AccessMessage
+        icon="briefcase-outline"
+        title="Ofrecé tus servicios"
+        description="Tu cuenta está configurada para contratar servicios. Para publicar y ofrecer tus trabajos necesitás una cuenta de proveedor."
+        buttonText="Ver mi perfil"
+        onPress={() => router.push('/profile')}
+      />
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -199,9 +218,12 @@ export default function PublishScreen() {
               />
             </View>
             <View style={styles.progressText}>
-              <Text style={styles.progressTitle}>Tu próximo cliente empieza acá</Text>
+              <Text style={styles.progressTitle}>
+                Tu próximo cliente empieza acá
+              </Text>
               <Text style={styles.progressDescription}>
-                Completá tus datos para crear una publicación clara y atractiva.
+                Completá los datos de tu servicio para crear una publicación
+                clara y atractiva.
               </Text>
             </View>
           </View>
@@ -209,36 +231,6 @@ export default function PublishScreen() {
           <View style={styles.formCard}>
             <SectionHeading
               number="01"
-              title="Sobre vos"
-              subtitle="Identificá quién ofrece el servicio."
-            />
-
-            {profileLoaded && name.trim().length > 0 && (
-              <View style={styles.profileNotice}>
-                <Ionicons
-                  name="checkmark-circle"
-                  size={17}
-                  color={Brand.turquoise}
-                />
-                <Text style={styles.profileNoticeText}>
-                  Datos recuperados de tu perfil. Podés modificarlos.
-                </Text>
-              </View>
-            )}
-
-            <FormField
-              label="Nombre y apellido"
-              placeholder="Ej. Juan Pérez"
-              value={name}
-              onChangeText={setName}
-              maxLength={60}
-              icon="person-outline"
-            />
-
-            <Divider />
-
-            <SectionHeading
-              number="02"
               title="Tu servicio"
               subtitle="Contanos qué hacés y en qué categoría."
             />
@@ -250,6 +242,7 @@ export default function PublishScreen() {
               onChangeText={setProfession}
               maxLength={80}
               icon="briefcase-outline"
+              editable={!loading}
             />
 
             <Text style={styles.fieldLabel}>Categoría</Text>
@@ -301,6 +294,7 @@ export default function PublishScreen() {
               onChangeText={setLocation}
               maxLength={80}
               icon="location-outline"
+              editable={!loading}
             />
 
             <FormField
@@ -310,6 +304,7 @@ export default function PublishScreen() {
               onChangeText={setPrice}
               maxLength={60}
               icon="cash-outline"
+              editable={!loading}
             />
 
             <Text style={styles.fieldLabel}>Descripción del servicio</Text>
@@ -332,7 +327,7 @@ export default function PublishScreen() {
             <Divider />
 
             <SectionHeading
-              number="03"
+              number="02"
               title="Información adicional"
               subtitle="Agregá detalles que ayuden a elegirte."
             />
@@ -344,6 +339,7 @@ export default function PublishScreen() {
               onChangeText={setExperience}
               maxLength={100}
               icon="ribbon-outline"
+              editable={!loading}
             />
 
             <FormField
@@ -353,21 +349,21 @@ export default function PublishScreen() {
               onChangeText={setAvailability}
               maxLength={100}
               icon="calendar-outline"
+              editable={!loading}
             />
           </View>
 
           <View style={styles.notice}>
             <Ionicons
-              name="information-circle-outline"
+              name="cloud-done-outline"
               size={22}
               color={COLORS.primary}
             />
             <View style={styles.noticeContent}>
-              <Text style={styles.noticeTitle}>Información importante</Text>
+              <Text style={styles.noticeTitle}>Publicación sincronizada</Text>
               <Text style={styles.noticeText}>
-                Tu publicación se guarda en este dispositivo y aparece en
-                Explorar. Actualmente todavía no se sincroniza con otros
-                usuarios.
+                Tu servicio se guarda en la base de datos de FORMO y puede
+                estar disponible para otros usuarios.
               </Text>
             </View>
           </View>
@@ -403,6 +399,41 @@ export default function PublishScreen() {
   );
 }
 
+function AccessMessage({
+  icon,
+  title,
+  description,
+  buttonText,
+  onPress,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  title: string;
+  description: string;
+  buttonText: string;
+  onPress: () => void;
+}) {
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <View style={styles.accessContainer}>
+        <FormoLogo size={48} />
+        <View style={styles.accessIcon}>
+          <Ionicons name={icon} size={34} color={COLORS.primary} />
+        </View>
+        <Text style={styles.accessTitle}>{title}</Text>
+        <Text style={styles.accessDescription}>{description}</Text>
+        <Pressable style={styles.publishButton} onPress={onPress}>
+          <Text style={styles.publishButtonText}>{buttonText}</Text>
+          <Ionicons
+            name="arrow-forward"
+            size={18}
+            color={Brand.white}
+          />
+        </Pressable>
+      </View>
+    </SafeAreaView>
+  );
+}
+
 function SectionHeading({
   number,
   title,
@@ -432,6 +463,7 @@ function FormField({
   onChangeText,
   maxLength = 100,
   icon,
+  editable = true,
 }: {
   label: string;
   placeholder: string;
@@ -439,6 +471,7 @@ function FormField({
   onChangeText: (value: string) => void;
   maxLength?: number;
   icon: React.ComponentProps<typeof Ionicons>['name'];
+  editable?: boolean;
 }) {
   return (
     <View style={styles.field}>
@@ -457,7 +490,7 @@ function FormField({
           onChangeText={onChangeText}
           autoCapitalize="sentences"
           maxLength={maxLength}
-          editable
+          editable={editable}
         />
       </View>
     </View>
@@ -472,6 +505,17 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.background,
+  },
+  loadingScreen: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 12,
+  },
+  loadingText: {
+    fontSize: 13,
+    color: COLORS.textSecondary,
   },
   keyboardView: {
     flex: 1,
@@ -594,21 +638,6 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontSize: 11,
     marginTop: 3,
-  },
-  profileNotice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#E9F8F5',
-    borderRadius: Radius.medium,
-    padding: 12,
-    marginBottom: 17,
-  },
-  profileNoticeText: {
-    color: COLORS.text,
-    fontSize: 11,
-    flex: 1,
-    lineHeight: 16,
   },
   field: {
     marginBottom: 18,
@@ -754,5 +783,34 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontSize: 10,
     marginTop: 23,
+  },
+  accessContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 30,
+  },
+  accessIcon: {
+    width: 76,
+    height: 76,
+    borderRadius: 25,
+    backgroundColor: COLORS.backgroundSelected,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 38,
+    marginBottom: 22,
+  },
+  accessTitle: {
+    fontSize: 23,
+    fontWeight: '900',
+    color: COLORS.text,
+    textAlign: 'center',
+  },
+  accessDescription: {
+    fontSize: 13,
+    color: COLORS.textSecondary,
+    lineHeight: 21,
+    textAlign: 'center',
+    marginTop: 12,
   },
 });
