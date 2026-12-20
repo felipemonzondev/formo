@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+
+import { useCallback, useRef, useState } from 'react';
 import {
   router,
   useFocusEffect,
@@ -6,7 +7,6 @@ import {
 } from 'expo-router';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -20,12 +20,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import FormoLogo from '@/components/formo-logo';
-import {
-  Brand,
-  Colors,
-  Radius,
-  Spacing,
-} from '@/constants/theme';
+import { Brand, Colors, Radius, Spacing } from '@/constants/theme';
+import { useAuth } from '@/contexts/auth-context';
 import {
   Conversation,
   ConversationMessage,
@@ -41,68 +37,122 @@ export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const conversationId = Array.isArray(id) ? id[0] : id;
 
+  const { isGuest, isAuthenticated, loading: authLoading } = useAuth();
+
   const [conversation, setConversation] =
     useState<Conversation | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [messageText, setMessageText] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+
+  const requestRef = useRef(0);
+  const sendingRef = useRef(false);
 
   const loadConversation = useCallback(async () => {
+    const requestId = ++requestRef.current;
+
     if (!conversationId) {
       setConversation(null);
+      setError('La conversación no es válida.');
       setLoading(false);
       return;
     }
 
     try {
+      setError('');
+
       const [data, userId] = await Promise.all([
         getConversation(conversationId),
         getCurrentUserId(),
       ]);
 
+      if (requestId !== requestRef.current) return;
+
       setCurrentUserId(userId);
       setConversation(data || null);
-    } catch (error) {
-      console.error('Error cargando conversación:', error);
-      Alert.alert('Error', 'No se pudo cargar la conversación.');
+
+      if (!data) {
+        setError('No encontramos esta conversación.');
+      }
+    } catch (err) {
+      if (requestId !== requestRef.current) return;
+
+      console.error('Error cargando conversación:', err);
+
+      setConversation(null);
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo cargar la conversación.',
+      );
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) {
+        setLoading(false);
+      }
     }
   }, [conversationId]);
 
   useFocusEffect(
     useCallback(() => {
+      if (authLoading) return;
+
+      if (!isAuthenticated || isGuest) {
+        setLoading(false);
+        setConversation(null);
+        setError('');
+        return;
+      }
+
+      let active = true;
+
       setLoading(true);
       void loadConversation();
-    }, [loadConversation]),
-  );
 
-  useEffect(() => {
-    if (!conversationId) {
-      return;
-    }
+      const unsubscribe = subscribeToConversation(
+        conversationId || '',
+        () => {
+          if (active) {
+            void loadConversation();
+          }
+        },
+      );
 
-    const unsubscribe = subscribeToConversation(
+      return () => {
+        active = false;
+        requestRef.current += 1;
+        unsubscribe();
+      };
+    }, [
+      authLoading,
+      isAuthenticated,
+      isGuest,
       conversationId,
-      () => {
-        void loadConversation();
-      },
-    );
-
-    return unsubscribe;
-  }, [conversationId, loadConversation]);
+      loadConversation,
+    ]),
+  );
 
   const handleSendMessage = async () => {
     const cleanText = messageText.trim();
 
-    if (!cleanText || sending || !conversationId) {
+    if (
+      !cleanText ||
+      sendingRef.current ||
+      !conversationId ||
+      !conversation
+    ) {
       return;
     }
 
-    try {
-      setSending(true);
+    if (cleanText.length > 2000) {
+      return;
+    }
 
+    sendingRef.current = true;
+    setSending(true);
+
+    try {
       const updatedConversation = await sendMessage(
         conversationId,
         cleanText,
@@ -110,22 +160,31 @@ export default function ChatScreen() {
 
       setConversation(updatedConversation);
       setMessageText('');
-    } catch (error) {
-      console.error('Error enviando mensaje:', error);
+      setError('');
+    } catch (err) {
+      console.error('Error enviando mensaje:', err);
 
-      const description =
-        error instanceof Error
-          ? error.message
-          : 'Ocurrió un problema al enviar el mensaje.';
-
-      Alert.alert('No se pudo enviar', description);
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Ocurrió un problema al enviar el mensaje.',
+      );
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   };
 
   const renderMessage = ({ item }: { item: ConversationMessage }) => {
     const isMine = item.senderId === currentUserId;
+    const date = new Date(item.createdAt);
+
+    const time = Number.isNaN(date.getTime())
+      ? ''
+      : date.toLocaleTimeString('es-AR', {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
 
     return (
       <View
@@ -136,11 +195,7 @@ export default function ChatScreen() {
       >
         {!isMine && (
           <View style={styles.messageAvatar}>
-            <Ionicons
-              name="person"
-              size={13}
-              color={Brand.primary}
-            />
+            <Ionicons name="person" size={13} color={Brand.primary} />
           </View>
         )}
 
@@ -166,10 +221,7 @@ export default function ChatScreen() {
                 isMine ? styles.myMessageTime : styles.theirMessageTime,
               ]}
             >
-              {new Date(item.createdAt).toLocaleTimeString('es-AR', {
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
+              {time}
             </Text>
 
             {isMine && (
@@ -185,7 +237,7 @@ export default function ChatScreen() {
     );
   };
 
-  if (loading) {
+  if (authLoading || loading) {
     return (
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         <View style={styles.center}>
@@ -193,6 +245,44 @@ export default function ChatScreen() {
           <Text style={styles.loadingText}>
             Cargando conversación...
           </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!isAuthenticated || isGuest) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <View style={styles.center}>
+          <View style={styles.errorIcon}>
+            <Ionicons
+              name="lock-closed-outline"
+              size={34}
+              color={Brand.primary}
+            />
+          </View>
+
+          <Text style={styles.errorTitle}>
+            Necesitás una cuenta
+          </Text>
+
+          <Text style={styles.errorDescription}>
+            Iniciá sesión o creá una cuenta para acceder a tus mensajes.
+          </Text>
+
+          <Pressable
+            style={styles.backButton}
+            onPress={() => router.push('/login')}
+          >
+            <Text style={styles.backButtonText}>Iniciar sesión</Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.secondaryButton}
+            onPress={() => router.push('/register')}
+          >
+            <Text style={styles.secondaryButtonText}>Crear cuenta</Text>
+          </Pressable>
         </View>
       </SafeAreaView>
     );
@@ -211,18 +301,28 @@ export default function ChatScreen() {
           </View>
 
           <Text style={styles.errorTitle}>
-            Conversación no encontrada
+            No pudimos abrir el chat
           </Text>
 
           <Text style={styles.errorDescription}>
-            No pudimos encontrar este chat.
+            {error || 'No encontramos esta conversación.'}
           </Text>
 
           <Pressable
             style={styles.backButton}
+            onPress={() => {
+              setLoading(true);
+              void loadConversation();
+            }}
+          >
+            <Text style={styles.backButtonText}>Reintentar</Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.secondaryButton}
             onPress={() => router.back()}
           >
-            <Text style={styles.backButtonText}>
+            <Text style={styles.secondaryButtonText}>
               Volver a mensajes
             </Text>
           </Pressable>
@@ -245,11 +345,7 @@ export default function ChatScreen() {
             accessibilityRole="button"
             accessibilityLabel="Volver a mensajes"
           >
-            <Ionicons
-              name="arrow-back"
-              size={21}
-              color={C.text}
-            />
+            <Ionicons name="arrow-back" size={21} color={C.text} />
           </Pressable>
 
           <View style={styles.avatar}>
@@ -331,9 +427,18 @@ export default function ChatScreen() {
               contentContainerStyle={styles.messagesList}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
+              onContentSizeChange={(width, height) => {
+                // Mantiene visible el contenido más reciente.
+              }}
             />
           )}
         </View>
+
+        {error ? (
+          <View style={styles.inlineError}>
+            <Text style={styles.inlineErrorText}>{error}</Text>
+          </View>
+        ) : null}
 
         <View style={styles.inputArea}>
           <View style={styles.inputContainer}>
@@ -346,6 +451,7 @@ export default function ChatScreen() {
               multiline
               maxLength={2000}
               selectionColor={Brand.primary}
+              editable={!sending}
             />
 
             <Pressable
@@ -362,11 +468,7 @@ export default function ChatScreen() {
               {sending ? (
                 <ActivityIndicator color={Brand.white} size="small" />
               ) : (
-                <Ionicons
-                  name="send"
-                  size={19}
-                  color={Brand.white}
-                />
+                <Ionicons name="send" size={19} color={Brand.white} />
               )}
             </Pressable>
           </View>
@@ -665,6 +767,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: C.textSecondary,
     marginTop: 7,
+    textAlign: 'center',
+    lineHeight: 19,
   },
   backButton: {
     marginTop: 20,
@@ -677,5 +781,23 @@ const styles = StyleSheet.create({
     color: Brand.white,
     fontWeight: '800',
     fontSize: 12,
+  },
+  secondaryButton: {
+    marginTop: 12,
+    padding: 12,
+  },
+  secondaryButtonText: {
+    color: Brand.primary,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  inlineError: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    backgroundColor: '#FFF0F0',
+  },
+  inlineErrorText: {
+    color: '#A33333',
+    fontSize: 11,
   },
 });

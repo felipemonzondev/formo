@@ -42,21 +42,8 @@ type MessageRow = {
   created_at: string;
 };
 
-export async function getCurrentUserId(): Promise<string> {
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  if (!user) {
-    throw new Error('No hay una sesión iniciada.');
-  }
-
-  return user.id;
+function normalizeId(value: string): string {
+  return typeof value === 'string' ? value.trim() : '';
 }
 
 function mapConversation(
@@ -89,6 +76,27 @@ function mapMessage(row: MessageRow): ConversationMessage {
   };
 }
 
+export async function getCurrentUserId(): Promise<string> {
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  if (!user) {
+    throw new Error('Necesitás iniciar sesión para utilizar los mensajes.');
+  }
+
+  if (user.is_anonymous) {
+    throw new Error('Necesitás crear una cuenta para utilizar los mensajes.');
+  }
+
+  return user.id;
+}
+
 export async function getConversations(): Promise<Conversation[]> {
   const currentUserId = await getCurrentUserId();
 
@@ -111,7 +119,9 @@ export async function getConversations(): Promise<Conversation[]> {
 export async function getConversation(
   id: string,
 ): Promise<Conversation | undefined> {
-  if (!id) {
+  const conversationId = normalizeId(id);
+
+  if (!conversationId) {
     return undefined;
   }
 
@@ -123,7 +133,7 @@ export async function getConversation(
       .select(
         'id, service_id, customer_id, provider_id, customer_name, provider_name, profession, service_emoji, last_message, updated_at',
       )
-      .eq('id', id)
+      .eq('id', conversationId)
       .maybeSingle();
 
   if (conversationError) {
@@ -138,7 +148,7 @@ export async function getConversation(
     await supabase
       .from('messages')
       .select('id, conversation_id, sender_id, body, created_at')
-      .eq('conversation_id', id)
+      .eq('conversation_id', conversationId)
       .order('created_at', { ascending: true });
 
   if (messagesError) {
@@ -159,14 +169,18 @@ export async function getConversation(
 export async function startConversation(
   serviceId: string,
 ): Promise<Conversation> {
-  if (!serviceId) {
+  const normalizedServiceId = normalizeId(serviceId);
+
+  if (!normalizedServiceId) {
     throw new Error('El servicio no es válido.');
   }
+
+  await getCurrentUserId();
 
   const { data, error } = await supabase.rpc(
     'start_service_conversation',
     {
-      p_service_id: serviceId,
+      p_service_id: normalizedServiceId,
     },
   );
 
@@ -191,11 +205,12 @@ export async function sendMessage(
   conversationId: string,
   text: string,
 ): Promise<Conversation> {
-  if (!conversationId) {
+  const normalizedConversationId = normalizeId(conversationId);
+  const cleanText = text.trim();
+
+  if (!normalizedConversationId) {
     throw new Error('La conversación no es válida.');
   }
-
-  const cleanText = text.trim();
 
   if (!cleanText) {
     throw new Error('El mensaje no puede estar vacío.');
@@ -205,10 +220,12 @@ export async function sendMessage(
     throw new Error('El mensaje supera el límite de 2000 caracteres.');
   }
 
+  await getCurrentUserId();
+
   const { error } = await supabase.rpc(
     'send_conversation_message',
     {
-      p_conversation_id: conversationId,
+      p_conversation_id: normalizedConversationId,
       p_text: cleanText,
     },
   );
@@ -217,7 +234,9 @@ export async function sendMessage(
     throw new Error(error.message);
   }
 
-  const conversation = await getConversation(conversationId);
+  const conversation = await getConversation(
+    normalizedConversationId,
+  );
 
   if (!conversation) {
     throw new Error('No se pudo recuperar la conversación actualizada.');
@@ -230,19 +249,23 @@ export function subscribeToConversation(
   conversationId: string,
   onChange: () => void,
 ): () => void {
+  const normalizedId = normalizeId(conversationId);
+
+  if (!normalizedId) {
+    return () => {};
+  }
+
   const channel = supabase
-    .channel(`conversation-${conversationId}`)
+    .channel(`conversation-${normalizedId}`)
     .on(
       'postgres_changes',
       {
         event: 'INSERT',
         schema: 'public',
         table: 'messages',
-        filter: `conversation_id=eq.${conversationId}`,
+        filter: `conversation_id=eq.${normalizedId}`,
       },
-      () => {
-        onChange();
-      },
+      () => onChange(),
     )
     .subscribe();
 
@@ -263,9 +286,7 @@ export function subscribeToConversations(
         schema: 'public',
         table: 'conversations',
       },
-      () => {
-        onChange();
-      },
+      () => onChange(),
     )
     .subscribe();
 

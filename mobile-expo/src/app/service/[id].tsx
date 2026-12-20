@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   ActivityIndicator,
@@ -14,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import FormoLogo from '@/components/formo-logo';
 import { Brand, Colors, Radius, Spacing } from '@/constants/theme';
+import { useAuth } from '@/contexts/auth-context';
 import type { Service } from '@/data/services';
 import { getService } from '@/data/service-store';
 import { startConversation } from '@/data/conversations';
@@ -24,38 +26,91 @@ export default function ServiceDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const serviceId = Array.isArray(id) ? id[0] : id;
 
+  const { isGuest, isAuthenticated, loading: authLoading } = useAuth();
+
   const [service, setService] = useState<Service | undefined>();
   const [loading, setLoading] = useState(true);
   const [contacting, setContacting] = useState(false);
+  const [loadError, setLoadError] = useState('');
+
+  const requestRef = useRef(0);
+  const contactingRef = useRef(false);
 
   const loadService = useCallback(async () => {
+    const requestId = ++requestRef.current;
+
     if (!serviceId) {
       setService(undefined);
+      setLoadError('El servicio solicitado no es válido.');
       setLoading(false);
       return;
     }
 
     try {
       setLoading(true);
+      setLoadError('');
+
       const result = await getService(serviceId);
+
+      if (requestId !== requestRef.current) return;
+
       setService(result);
-    } catch {
+      if (!result) {
+        setLoadError('Es posible que esta publicación ya no esté disponible.');
+      }
+    } catch (error) {
+      if (requestId !== requestRef.current) return;
+
+      console.error('Error cargando servicio:', error);
       setService(undefined);
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : 'No se pudo cargar el servicio.',
+      );
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) {
+        setLoading(false);
+      }
     }
   }, [serviceId]);
 
   useEffect(() => {
     void loadService();
+
+    return () => {
+      requestRef.current += 1;
+    };
   }, [loadService]);
 
   const handleContact = async () => {
-    if (!service || contacting) return;
+    if (!service || contactingRef.current) return;
+
+    if (authLoading) return;
+
+    if (!isAuthenticated || isGuest) {
+      Alert.alert(
+        'Necesitás una cuenta',
+        'Creá una cuenta o iniciá sesión para contactar al profesional.',
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          {
+            text: 'Iniciar sesión',
+            onPress: () => router.push('/login'),
+          },
+          {
+            text: 'Crear cuenta',
+            onPress: () => router.push('/register'),
+          },
+        ],
+      );
+      return;
+    }
+
+    contactingRef.current = true;
+    setContacting(true);
 
     try {
-      setContacting(true);
-
       const conversation = await startConversation(service.id);
 
       router.push({
@@ -68,13 +123,14 @@ export default function ServiceDetailScreen() {
           ? error.message
           : 'No se pudo iniciar la conversación. Intentá nuevamente.';
 
-      Alert.alert('Error', description);
+      Alert.alert('No se pudo iniciar el chat', description);
     } finally {
+      contactingRef.current = false;
       setContacting(false);
     }
   };
 
-  if (loading) {
+  if (loading || authLoading) {
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.stateContainer}>
@@ -98,18 +154,28 @@ export default function ServiceDetailScreen() {
           </View>
 
           <Text style={styles.notFoundTitle}>
-            Servicio no encontrado
+            Servicio no disponible
           </Text>
 
           <Text style={styles.notFoundDescription}>
-            Es posible que esta publicación ya no esté disponible.
+            {loadError || 'Es posible que esta publicación ya no esté disponible.'}
           </Text>
 
           <Pressable
             style={styles.primaryButton}
+            onPress={() => {
+              setLoading(true);
+              void loadService();
+            }}
+          >
+            <Text style={styles.primaryButtonText}>Reintentar</Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.secondaryButton}
             onPress={() => router.back()}
           >
-            <Text style={styles.primaryButtonText}>Volver</Text>
+            <Text style={styles.secondaryButtonText}>Volver</Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -174,11 +240,7 @@ export default function ServiceDetailScreen() {
           </View>
 
           <View style={styles.ratingContainer}>
-            <Ionicons
-              name="star"
-              size={15}
-              color="#D99A28"
-            />
+            <Ionicons name="star" size={15} color="#D99A28" />
             <Text style={styles.ratingText}>{service.rating}</Text>
             <Text style={styles.ratingLabel}>
               {service.rating === 'Nuevo'
@@ -625,6 +687,7 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: Brand.navy,
     marginBottom: 8,
+    textAlign: 'center',
   },
   notFoundDescription: {
     color: C.textSecondary,
@@ -647,6 +710,15 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     color: Brand.white,
     fontWeight: '900',
+    fontSize: 12,
+  },
+  secondaryButton: {
+    marginTop: 12,
+    padding: 12,
+  },
+  secondaryButtonText: {
+    color: Brand.primary,
+    fontWeight: '800',
     fontSize: 12,
   },
   pressed: {

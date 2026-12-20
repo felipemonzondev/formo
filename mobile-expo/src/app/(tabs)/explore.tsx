@@ -66,6 +66,7 @@ export default function ExploreScreen() {
   const [selectedCategory, setSelectedCategory] = useState('Todos');
   const [allServices, setAllServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     const searchParam = params.search?.trim();
@@ -110,10 +111,15 @@ export default function ExploreScreen() {
   const loadServices = useCallback(async () => {
     try {
       setLoading(true);
+      setLoadError(false);
+
       const result = await getServices();
+
       setAllServices(result);
-    } catch {
+    } catch (error) {
+      console.error('Error al cargar servicios:', error);
       setAllServices([]);
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -454,6 +460,33 @@ export default function ExploreScreen() {
                 size="large"
                 color={COLORS.primary}
               />
+            ) : loadError ? (
+              <>
+                <View style={styles.emptyIcon}>
+                  <Ionicons
+                    name="cloud-offline-outline"
+                    size={31}
+                    color={COLORS.primary}
+                  />
+                </View>
+
+                <Text style={styles.emptyTitle}>
+                  No pudimos cargar los servicios
+                </Text>
+
+                <Text style={styles.emptyDescription}>
+                  Verificá tu conexión e intentá nuevamente.
+                </Text>
+
+                <Pressable
+                  onPress={loadServices}
+                  style={styles.resetButton}
+                >
+                  <Text style={styles.resetButtonText}>
+                    Reintentar
+                  </Text>
+                </Pressable>
+              </>
             ) : (
               <>
                 <View style={styles.emptyIcon}>
@@ -803,11 +836,13 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: COLORS.dark,
     marginTop: 15,
+    textAlign: 'center',
   },
   emptyDescription: {
     color: COLORS.secondary,
     fontSize: 12,
     marginTop: 7,
+    textAlign: 'center',
   },
   resetButton: {
     backgroundColor: COLORS.primary,

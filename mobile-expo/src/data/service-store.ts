@@ -28,6 +28,7 @@ type ProfileRow = {
   first_name: string | null;
   last_name: string | null;
   full_name: string | null;
+  account_type: string | null;
 };
 
 const CATEGORY_EMOJIS: Record<string, string> = {
@@ -54,7 +55,7 @@ function mapService(row: ServiceRow): PublishedService {
     location: row.location,
     rating: 'Nuevo',
     price: row.price || 'Consultar precio',
-    emoji: getCategoryEmoji(row.category),
+    emoji: row.emoji || getCategoryEmoji(row.category),
     featured: false,
     description: row.description || '',
     experience: row.experience || 'Experiencia no especificada',
@@ -110,10 +111,12 @@ function mapChanges(
   return payload;
 }
 
-async function getProviderName(userId: string): Promise<string> {
+async function getProviderProfile(
+  userId: string,
+): Promise<ProfileRow> {
   const { data, error } = await supabase
     .from('profiles')
-    .select('first_name, last_name, full_name')
+    .select('first_name, last_name, full_name, account_type')
     .eq('id', userId)
     .maybeSingle();
 
@@ -123,8 +126,24 @@ async function getProviderName(userId: string): Promise<string> {
 
   const profile = data as ProfileRow | null;
 
-  const firstName = profile?.first_name?.trim() || '';
-  const lastName = profile?.last_name?.trim() || '';
+  if (!profile) {
+    throw new Error(
+      'No encontramos tu perfil. Completá tu registro antes de publicar.',
+    );
+  }
+
+  if (profile.account_type !== 'provider') {
+    throw new Error(
+      'Solo las cuentas de tipo proveedor pueden publicar servicios.',
+    );
+  }
+
+  return profile;
+}
+
+function getProfileDisplayName(profile: ProfileRow): string {
+  const firstName = profile.first_name?.trim() || '';
+  const lastName = profile.last_name?.trim() || '';
 
   const fullName = `${firstName} ${lastName}`.trim();
 
@@ -132,7 +151,7 @@ async function getProviderName(userId: string): Promise<string> {
     return fullName;
   }
 
-  if (profile?.full_name?.trim()) {
+  if (profile.full_name?.trim()) {
     return profile.full_name.trim();
   }
 
@@ -186,7 +205,7 @@ export async function getMyServices(): Promise<PublishedService[]> {
     throw authError;
   }
 
-  if (!user) {
+  if (!user || user.is_anonymous) {
     return [];
   }
 
@@ -216,13 +235,14 @@ export async function createService(
     throw authError;
   }
 
-  if (!user) {
+  if (!user || user.is_anonymous) {
     throw new Error(
-      'Necesitás iniciar sesión para publicar un servicio.',
+      'Necesitás iniciar sesión con una cuenta registrada para publicar un servicio.',
     );
   }
 
-  const providerName = await getProviderName(user.id);
+  const profile = await getProviderProfile(user.id);
+  const providerName = getProfileDisplayName(profile);
 
   const { data: created, error } = await supabase
     .from('services')

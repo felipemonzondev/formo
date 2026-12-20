@@ -1,5 +1,5 @@
 ﻿
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import FormoLogo from '@/components/formo-logo';
 import { Brand, Colors, Radius, Spacing } from '@/constants/theme';
+import { useAuth } from '@/contexts/auth-context';
 import {
   Conversation,
   getConversations,
@@ -23,34 +24,72 @@ import {
 const COLORS = Colors.light;
 
 export default function MessagesScreen() {
+  const { isGuest, isAuthenticated, loading: authLoading } = useAuth();
+
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const requestRef = useRef(0);
 
   const loadConversations = useCallback(async () => {
+    const requestId = ++requestRef.current;
+
     try {
+      setError('');
+
       const data = await getConversations();
+
+      if (requestId !== requestRef.current) return;
+
       setConversations(data);
-    } catch (error) {
-      console.error('Error cargando conversaciones:', error);
+    } catch (err) {
+      if (requestId !== requestRef.current) return;
+
+      console.error('Error cargando conversaciones:', err);
+
+      setConversations([]);
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudieron cargar las conversaciones.',
+      );
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      setLoading(true);
+      if (authLoading) return;
 
+      if (!isAuthenticated || isGuest) {
+        requestRef.current += 1;
+        setConversations([]);
+        setError('');
+        setLoading(false);
+        return;
+      }
+
+      let active = true;
+
+      setLoading(true);
       void loadConversations();
 
       const unsubscribe = subscribeToConversations(() => {
-        void loadConversations();
+        if (active) {
+          void loadConversations();
+        }
       });
 
       return () => {
+        active = false;
+        requestRef.current += 1;
         unsubscribe();
       };
-    }, [loadConversations]),
+    }, [authLoading, isAuthenticated, isGuest, loadConversations]),
   );
 
   const openConversation = (id: string) => {
@@ -67,6 +106,8 @@ export default function MessagesScreen() {
         pressed && styles.cardPressed,
       ]}
       onPress={() => openConversation(item.id)}
+      accessibilityRole="button"
+      accessibilityLabel={`Abrir conversación con ${item.providerName}`}
     >
       <View style={styles.avatar}>
         <Ionicons
@@ -101,6 +142,88 @@ export default function MessagesScreen() {
     </Pressable>
   );
 
+  if (authLoading) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={COLORS.primary} />
+          <Text style={styles.loadingText}>Cargando...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!isAuthenticated || isGuest) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <View style={styles.header}>
+          <View style={styles.headerTop}>
+            <FormoLogo size={36} />
+            <View style={styles.headerIcon}>
+              <Ionicons
+                name="chatbubbles-outline"
+                size={20}
+                color={COLORS.primary}
+              />
+            </View>
+          </View>
+
+          <Text style={styles.eyebrow}>CONECTÁ CON PERSONAS</Text>
+          <Text style={styles.title}>Mensajes</Text>
+          <Text style={styles.subtitle}>
+            Todas tus conversaciones, en un solo lugar.
+          </Text>
+        </View>
+
+        <View style={styles.emptyContainer}>
+          <View style={styles.emptyIllustration}>
+            <View style={styles.emptyBubble}>
+              <Ionicons
+                name="chatbubble-ellipses-outline"
+                size={39}
+                color={COLORS.primary}
+              />
+            </View>
+            <View style={styles.emptyAccent}>
+              <Ionicons
+                name="lock-closed"
+                size={17}
+                color={Brand.white}
+              />
+            </View>
+          </View>
+
+          <Text style={styles.emptyTitle}>
+            Necesitás una cuenta
+          </Text>
+
+          <Text style={styles.emptyDescription}>
+            Creá una cuenta o iniciá sesión para contactar profesionales
+            y administrar tus conversaciones.
+          </Text>
+
+          <Pressable
+            style={styles.exploreButton}
+            onPress={() => router.push('/register')}
+          >
+            <Text style={styles.exploreButtonText}>
+              Crear cuenta
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.loginButton}
+            onPress={() => router.push('/login')}
+          >
+            <Text style={styles.loginButtonText}>
+              Ya tengo una cuenta
+            </Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.header}>
@@ -128,6 +251,29 @@ export default function MessagesScreen() {
           <Text style={styles.loadingText}>
             Cargando conversaciones...
           </Text>
+        </View>
+      ) : error ? (
+        <View style={styles.emptyContainer}>
+          <Ionicons
+            name="alert-circle-outline"
+            size={48}
+            color={COLORS.primary}
+          />
+          <Text style={styles.emptyTitle}>
+            No pudimos cargar tus mensajes
+          </Text>
+          <Text style={styles.emptyDescription}>{error}</Text>
+
+          <Pressable
+            style={styles.exploreButton}
+            onPress={() => {
+              setLoading(true);
+              void loadConversations();
+            }}
+          >
+            <Ionicons name="refresh" size={18} color={Brand.white} />
+            <Text style={styles.exploreButtonText}>Reintentar</Text>
+          </Pressable>
         </View>
       ) : conversations.length === 0 ? (
         <View style={styles.emptyContainer}>
@@ -178,6 +324,11 @@ export default function MessagesScreen() {
           renderItem={renderConversation}
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
+          refreshing={loading}
+          onRefresh={() => {
+            setLoading(true);
+            void loadConversations();
+          }}
           ListHeaderComponent={
             <View style={styles.listHeader}>
               <Text style={styles.listTitle}>Tus conversaciones</Text>
@@ -327,6 +478,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 12,
+    padding: 25,
   },
   loadingText: {
     color: COLORS.textSecondary,
@@ -391,11 +543,21 @@ const styles = StyleSheet.create({
     marginTop: 25,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 9,
   },
   exploreButtonText: {
     color: Brand.white,
     fontSize: 13,
     fontWeight: '900',
+  },
+  loginButton: {
+    marginTop: 12,
+    padding: 12,
+  },
+  loginButtonText: {
+    color: COLORS.primary,
+    fontSize: 13,
+    fontWeight: '800',
   },
 });
