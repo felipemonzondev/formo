@@ -1,7 +1,8 @@
 ﻿
-import { useMemo, useState } from 'react';
-import { router } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +15,9 @@ import { Ionicons } from '@expo/vector-icons';
 
 import FormoLogo from '@/components/formo-logo';
 import { Brand, Colors, Radius, Spacing } from '@/constants/theme';
+import { getServices } from '@/data/service-store';
+import { getBusinesses, getMarketPosts } from '@/data/market-store';
+import { getEvents } from '@/data/events-store';
 
 const COLORS = {
   primary: Brand.primary,
@@ -24,6 +28,11 @@ const COLORS = {
   border: Colors.light.border,
   turquoise: Brand.turquoise,
 };
+
+type ServiceItem = Awaited<ReturnType<typeof getServices>>[number];
+type BusinessItem = Awaited<ReturnType<typeof getBusinesses>>[number];
+type MarketPostItem = Awaited<ReturnType<typeof getMarketPosts>>[number];
+type EventItem = Awaited<ReturnType<typeof getEvents>>[number];
 
 const modules = [
   {
@@ -65,51 +74,101 @@ const serviceCategories = [
   { name: 'Cuidado', icon: 'hand-left-outline' },
 ] as const;
 
-const activities = [
-  {
-    id: '1',
-    category: 'Comunidad',
-    title: 'Una comunidad más conectada',
-    description:
-      'Compartí información, novedades e iniciativas con otras personas.',
-    icon: 'people-outline',
-    color: '#F0EDFF',
-  },
-  {
-    id: '2',
-    category: 'Comercios',
-    title: 'Descubrí los negocios locales',
-    description:
-      'Conocé nuevas propuestas y emprendimientos de Formosa.',
-    icon: 'storefront-outline',
-    color: '#E5F6F3',
-  },
-  {
-    id: '3',
-    category: 'Eventos',
-    title: 'Encontrá actividades cerca tuyo',
-    description:
-      'Descubrí propuestas y actividades de tu comunidad.',
-    icon: 'calendar-outline',
-    color: '#FFF1E6',
-  },
-] as const;
+function formatEventDate(value: string) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return 'Fecha a confirmar';
+
+  return date.toLocaleDateString('es-AR', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function SectionHeader({
+  title,
+  subtitle,
+  onSeeAll,
+}: {
+  title: string;
+  subtitle: string;
+  onSeeAll?: () => void;
+}) {
+  return (
+    <View style={styles.sectionHeader}>
+      <View style={styles.sectionHeading}>
+        <Text style={styles.sectionTitle}>{title}</Text>
+        <Text style={styles.sectionSubtitle}>{subtitle}</Text>
+      </View>
+
+      {onSeeAll ? (
+        <Pressable onPress={onSeeAll} hitSlop={8}>
+          <Text style={styles.seeAll}>Ver todos</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
 
 export default function HomeScreen() {
   const [search, setSearch] = useState('');
+  const [services, setServices] = useState<ServiceItem[]>([]);
+  const [businesses, setBusinesses] = useState<BusinessItem[]>([]);
+  const [marketPosts, setMarketPosts] = useState<MarketPostItem[]>([]);
+  const [events, setEvents] = useState<EventItem[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const filteredActivities = useMemo(() => {
-    const query = search.trim().toLowerCase();
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
 
-    if (!query) return activities;
+      const loadHome = async () => {
+        setLoading(true);
 
-    return activities.filter(
-      (item) =>
-        item.title.toLowerCase().includes(query) ||
-        item.description.toLowerCase().includes(query) ||
-        item.category.toLowerCase().includes(query),
-    );
-  }, [search]);
+        const results = await Promise.allSettled([
+          getServices(),
+          getBusinesses(),
+          getMarketPosts(),
+          getEvents(),
+        ]);
+
+        if (!active) return;
+
+        if (results[0].status === 'fulfilled') {
+          setServices(results[0].value.slice(0, 6));
+        }
+
+        if (results[1].status === 'fulfilled') {
+          setBusinesses(results[1].value.slice(0, 6));
+        }
+
+        if (results[2].status === 'fulfilled') {
+          setMarketPosts(results[2].value.slice(0, 5));
+        }
+
+        if (results[3].status === 'fulfilled') {
+          setEvents(results[3].value.slice(0, 5));
+        }
+
+        setLoading(false);
+      };
+
+      void loadHome();
+
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
+
+  const openSearch = () => {
+    router.push({
+      pathname: '/search',
+      params: search.trim() ? { query: search.trim() } : {},
+    } as never);
+  };
 
   const openExplore = (category?: string) => {
     router.push({
@@ -118,17 +177,24 @@ export default function HomeScreen() {
     } as never);
   };
 
-  const handleSearch = () => {
-    const query = search.trim();
-
-    if (!query) {
-      openExplore();
-      return;
-    }
-
+  const openBusiness = (id: string) => {
     router.push({
-      pathname: '/explore',
-      params: { search: query },
+      pathname: '/business/profile/[id]',
+      params: { id },
+    } as never);
+  };
+
+  const openMarketPost = (id: string) => {
+    router.push({
+      pathname: '/market/[id]',
+      params: { id },
+    } as never);
+  };
+
+  const openEvent = (id: string) => {
+    router.push({
+      pathname: '/events/[id]',
+      params: { id },
     } as never);
   };
 
@@ -169,8 +235,8 @@ export default function HomeScreen() {
           </Text>
 
           <Text style={styles.welcomeDescription}>
-            Encontrá servicios, descubrí talentos y conectá con personas
-            de tu ciudad.
+            Encontrá servicios, descubrí comercios y conocé las
+            actividades de nuestra ciudad.
           </Text>
         </View>
 
@@ -183,12 +249,12 @@ export default function HomeScreen() {
 
           <TextInput
             style={styles.searchInput}
-            placeholder="¿Qué servicio necesitás?"
+            placeholder="Buscá servicios, comercios o eventos..."
             placeholderTextColor="#94A3B8"
             value={search}
             onChangeText={setSearch}
             returnKeyType="search"
-            onSubmitEditing={handleSearch}
+            onSubmitEditing={openSearch}
           />
 
           {search.length > 0 ? (
@@ -206,8 +272,8 @@ export default function HomeScreen() {
 
           <Pressable
             style={styles.searchButton}
-            onPress={handleSearch}
-            accessibilityLabel="Buscar servicios"
+            onPress={openSearch}
+            accessibilityLabel="Buscar en FORMO"
           >
             <Ionicons
               name="arrow-forward"
@@ -218,14 +284,10 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View>
-              <Text style={styles.sectionTitle}>Explorá FORMO</Text>
-              <Text style={styles.sectionSubtitle}>
-                Todo lo que podés descubrir.
-              </Text>
-            </View>
-          </View>
+          <SectionHeader
+            title="Explorá FORMO"
+            subtitle="Todo lo que podés descubrir."
+          />
 
           <View style={styles.moduleGrid}>
             {modules.map((module) => (
@@ -236,11 +298,11 @@ export default function HomeScreen() {
                   pressed && styles.pressed,
                 ]}
                 onPress={() => {
-                  if (module.id === 'Servicios') {
-                    openExplore();
-                  } else if (module.id === 'Comercios') {
+                  if (module.id === 'Servicios') openExplore();
+                  if (module.id === 'Comercios') {
                     router.push('/market' as never);
-                  } else if (module.id === 'Eventos') {
+                  }
+                  if (module.id === 'Eventos') {
                     router.push('/events' as never);
                   }
                 }}
@@ -260,20 +322,21 @@ export default function HomeScreen() {
 
                 <View style={styles.moduleTitleRow}>
                   <Text style={styles.moduleTitle}>{module.id}</Text>
-                  {!module.available && (
+
+                  {!module.available ? (
                     <View style={styles.comingSoonBadge}>
                       <Text style={styles.comingSoon}>
                         Próximamente
                       </Text>
                     </View>
-                  )}
+                  ) : null}
                 </View>
 
                 <Text style={styles.moduleDescription}>
                   {module.description}
                 </Text>
 
-                {module.available && (
+                {module.available ? (
                   <View style={styles.moduleArrow}>
                     <Ionicons
                       name="arrow-forward"
@@ -281,26 +344,18 @@ export default function HomeScreen() {
                       color={COLORS.primary}
                     />
                   </View>
-                )}
+                ) : null}
               </Pressable>
             ))}
           </View>
         </View>
 
         <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View>
-              <Text style={styles.sectionTitle}>
-                Servicios para vos
-              </Text>
-              <Text style={styles.sectionSubtitle}>
-                Encontrá lo que necesitás cerca tuyo.
-              </Text>
-            </View>
-            <Pressable onPress={() => openExplore()}>
-              <Text style={styles.seeAll}>Ver todos</Text>
-            </Pressable>
-          </View>
+          <SectionHeader
+            title="Servicios para vos"
+            subtitle="Encontrá lo que necesitás."
+            onSeeAll={() => openExplore()}
+          />
 
           <View style={styles.serviceGrid}>
             {serviceCategories.map((category) => (
@@ -319,6 +374,7 @@ export default function HomeScreen() {
                     color={COLORS.primary}
                   />
                 </View>
+
                 <Text style={styles.serviceName}>
                   {category.name}
                 </Text>
@@ -378,49 +434,246 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View>
-              <Text style={styles.sectionTitle}>
-                Descubrí tu comunidad
-              </Text>
-              <Text style={styles.sectionSubtitle}>
-                Novedades y propuestas locales.
-              </Text>
-            </View>
-          </View>
+          <SectionHeader
+            title="Comercios de Formosa"
+            subtitle="Conocé los negocios locales."
+            onSeeAll={() => router.push('/market' as never)}
+          />
 
-          {filteredActivities.map((activity) => (
-            <View key={activity.id} style={styles.activityCard}>
-              <View
-                style={[
-                  styles.activityIcon,
-                  { backgroundColor: activity.color },
-                ]}
-              >
-                <Ionicons
-                  name={activity.icon}
-                  size={24}
-                  color={COLORS.primary}
-                />
-              </View>
+          {loading && businesses.length === 0 ? (
+            <ActivityIndicator color={COLORS.primary} />
+          ) : businesses.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.horizontalList}
+            >
+              {businesses.map((business) => (
+                <Pressable
+                  key={business.id}
+                  style={({ pressed }) => [
+                    styles.businessCard,
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={() => openBusiness(business.id)}
+                >
+                  <View style={styles.businessIcon}>
+                    <Ionicons
+                      name="storefront-outline"
+                      size={25}
+                      color={COLORS.primary}
+                    />
+                  </View>
 
-              <View style={styles.activityContent}>
-                <Text style={styles.activityCategory}>
-                  {activity.category}
-                </Text>
-                <Text style={styles.activityTitle}>
-                  {activity.title}
-                </Text>
-                <Text style={styles.activityDescription}>
-                  {activity.description}
-                </Text>
-              </View>
-            </View>
-          ))}
+                  <Text style={styles.cardTitle} numberOfLines={2}>
+                    {business.name}
+                  </Text>
 
-          {filteredActivities.length === 0 && (
+                  <Text style={styles.cardDescription} numberOfLines={2}>
+                    {business.category || 'Comercio local'}
+                  </Text>
+
+                  <Text style={styles.cardLocation} numberOfLines={1}>
+                    {business.city || business.address || 'Formosa'}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : (
             <Text style={styles.emptyText}>
-              No encontramos resultados para tu búsqueda.
+              Todavía no hay comercios disponibles.
+            </Text>
+          )}
+        </View>
+
+        <View style={styles.section}>
+          <SectionHeader
+            title="Eventos y actividades"
+            subtitle="Descubrí lo que sucede en tu ciudad."
+            onSeeAll={() => router.push('/events' as never)}
+          />
+
+          {loading && events.length === 0 ? (
+            <ActivityIndicator color={COLORS.primary} />
+          ) : events.length > 0 ? (
+            <View style={styles.verticalList}>
+              {events.map((event) => (
+                <Pressable
+                  key={event.id}
+                  style={({ pressed }) => [
+                    styles.eventCard,
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={() => openEvent(event.id)}
+                >
+                  <View style={styles.eventIcon}>
+                    <Ionicons
+                      name="calendar-outline"
+                      size={24}
+                      color={COLORS.primary}
+                    />
+                  </View>
+
+                  <View style={styles.eventContent}>
+                    <Text style={styles.cardTitle} numberOfLines={2}>
+                      {event.title}
+                    </Text>
+
+                    <Text
+                      style={styles.cardDescription}
+                      numberOfLines={1}
+                    >
+                      {event.category}
+                    </Text>
+
+                    <Text style={styles.cardLocation} numberOfLines={1}>
+                      {formatEventDate(event.startsAt)}
+                      {' · '}
+                      {event.locationName || event.city}
+                    </Text>
+                  </View>
+
+                  <Ionicons
+                    name="chevron-forward"
+                    size={19}
+                    color={COLORS.secondary}
+                  />
+                </Pressable>
+              ))}
+            </View>
+          ) : (
+            <Text style={styles.emptyText}>
+              Todavía no hay eventos publicados.
+            </Text>
+          )}
+        </View>
+
+        <View style={styles.section}>
+          <SectionHeader
+            title="Novedades del Mercado"
+            subtitle="Productos y propuestas de comercios."
+            onSeeAll={() => router.push('/market' as never)}
+          />
+
+          {loading && marketPosts.length === 0 ? (
+            <ActivityIndicator color={COLORS.primary} />
+          ) : marketPosts.length > 0 ? (
+            <View style={styles.verticalList}>
+              {marketPosts.map((post) => (
+                <Pressable
+                  key={post.id}
+                  style={({ pressed }) => [
+                    styles.eventCard,
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={() => openMarketPost(post.id)}
+                >
+                  <View style={styles.marketIcon}>
+                    <Ionicons
+                      name={
+                        post.post_type === 'promotion'
+                          ? 'pricetag-outline'
+                          : post.post_type === 'news'
+                            ? 'newspaper-outline'
+                            : 'cube-outline'
+                      }
+                      size={24}
+                      color={COLORS.primary}
+                    />
+                  </View>
+
+                  <View style={styles.eventContent}>
+                    <Text style={styles.cardTitle} numberOfLines={2}>
+                      {post.title}
+                    </Text>
+
+                    <Text
+                      style={styles.cardDescription}
+                      numberOfLines={1}
+                    >
+                      {post.business?.name || 'Comercio local'}
+                    </Text>
+
+                    <Text style={styles.cardLocation} numberOfLines={1}>
+                      {post.description || 'Conocé esta propuesta local.'}
+                    </Text>
+                  </View>
+
+                  <Ionicons
+                    name="chevron-forward"
+                    size={19}
+                    color={COLORS.secondary}
+                  />
+                </Pressable>
+              ))}
+            </View>
+          ) : (
+            <Text style={styles.emptyText}>
+              Todavía no hay publicaciones en el Mercado.
+            </Text>
+          )}
+        </View>
+
+        <View style={styles.section}>
+          <SectionHeader
+            title="Profesionales destacados"
+            subtitle="Algunos de los servicios disponibles."
+            onSeeAll={() => openExplore()}
+          />
+
+          {loading && services.length === 0 ? (
+            <ActivityIndicator color={COLORS.primary} />
+          ) : services.length > 0 ? (
+            <View style={styles.verticalList}>
+              {services.map((service) => (
+                <Pressable
+                  key={service.id}
+                  style={({ pressed }) => [
+                    styles.eventCard,
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/service/[id]',
+                      params: { id: service.id },
+                    } as never)
+                  }
+                >
+                  <View style={styles.serviceResultIcon}>
+                    <Ionicons
+                      name="briefcase-outline"
+                      size={23}
+                      color={COLORS.primary}
+                    />
+                  </View>
+
+                  <View style={styles.eventContent}>
+                    <Text style={styles.cardTitle} numberOfLines={1}>
+                      {service.name}
+                    </Text>
+
+                    <Text style={styles.cardDescription} numberOfLines={1}>
+                      {service.profession}
+                    </Text>
+
+                    <Text style={styles.cardLocation} numberOfLines={1}>
+                      {service.category}
+                      {' · '}
+                      {service.location}
+                    </Text>
+                  </View>
+
+                  <Ionicons
+                    name="chevron-forward"
+                    size={19}
+                    color={COLORS.secondary}
+                  />
+                </Pressable>
+              ))}
+            </View>
+          ) : (
+            <Text style={styles.emptyText}>
+              Todavía no hay servicios publicados.
             </Text>
           )}
         </View>
@@ -547,7 +800,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 13,
     color: COLORS.dark,
     paddingVertical: 0,
   },
@@ -567,6 +820,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 17,
+  },
+  sectionHeading: {
+    flex: 1,
   },
   sectionTitle: {
     fontSize: 20,
@@ -745,51 +1001,92 @@ const styles = StyleSheet.create({
     marginLeft: 8,
     zIndex: 1,
   },
-  activityCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+  horizontalList: {
+    gap: 12,
+    paddingRight: 4,
+  },
+  businessCard: {
+    width: 190,
+    minHeight: 165,
     backgroundColor: COLORS.white,
     borderRadius: Radius.large,
     padding: 15,
-    marginBottom: 11,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  activityIcon: {
+  businessIcon: {
+    width: 45,
+    height: 45,
+    borderRadius: 14,
+    backgroundColor: '#E5F6F3',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  verticalList: {
+    gap: 10,
+  },
+  eventCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.white,
+    borderRadius: Radius.large,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    gap: 12,
+  },
+  eventIcon: {
     width: 47,
     height: 47,
     borderRadius: 14,
+    backgroundColor: '#F0EDFF',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 13,
   },
-  activityContent: {
+  marketIcon: {
+    width: 47,
+    height: 47,
+    borderRadius: 14,
+    backgroundColor: '#E5F6F3',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  serviceResultIcon: {
+    width: 47,
+    height: 47,
+    borderRadius: 14,
+    backgroundColor: '#E8EFFD',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  eventContent: {
     flex: 1,
   },
-  activityCategory: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: COLORS.primary,
-    marginBottom: 5,
-    textTransform: 'uppercase',
-    letterSpacing: 0.7,
-  },
-  activityTitle: {
+  cardTitle: {
     fontSize: 14,
     fontWeight: '800',
     color: COLORS.dark,
     marginBottom: 5,
   },
-  activityDescription: {
+  cardDescription: {
     fontSize: 12,
     color: COLORS.secondary,
-    lineHeight: 18,
+    lineHeight: 17,
+  },
+  cardLocation: {
+    fontSize: 11,
+    color: COLORS.secondary,
+    marginTop: 5,
+    lineHeight: 16,
   },
   emptyText: {
     color: COLORS.secondary,
     fontSize: 13,
     textAlign: 'center',
     padding: 20,
+    backgroundColor: COLORS.white,
+    borderRadius: Radius.medium,
   },
   messagesBanner: {
     flexDirection: 'row',
@@ -837,4 +1134,3 @@ const styles = StyleSheet.create({
     opacity: 0.78,
   },
 });
-

@@ -58,9 +58,23 @@ export default function ProfileScreen() {
   const [loadingServices, setLoadingServices] = useState(true);
   const [changingAccountType, setChangingAccountType] = useState(false);
 
+  const userStorageKey = user?.id
+    ? `${STORAGE_KEY}:${user.id}`
+    : null;
+
   const loadProfile = useCallback(async () => {
+    if (authLoading) return;
+
+    if (!isAuthenticated || !userStorageKey) {
+      setProfile(INITIAL_PROFILE);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+
     try {
-      const stored = await AsyncStorage.getItem(STORAGE_KEY);
+      const stored = await AsyncStorage.getItem(userStorageKey);
 
       if (stored) {
         const parsed = JSON.parse(stored) as Partial<UserProfile>;
@@ -69,15 +83,26 @@ export default function ProfileScreen() {
           ...INITIAL_PROFILE,
           ...parsed,
         });
+      } else {
+        setProfile(INITIAL_PROFILE);
       }
     } catch {
       Alert.alert('Error', 'No se pudo cargar tu perfil.');
+      setProfile(INITIAL_PROFILE);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [authLoading, isAuthenticated, userStorageKey]);
 
   const loadServiceCount = useCallback(async () => {
+    if (authLoading) return;
+
+    if (!isAuthenticated) {
+      setServiceCount(0);
+      setLoadingServices(false);
+      return;
+    }
+
     try {
       const services = await getMyServices();
       setServiceCount(services.length);
@@ -86,17 +111,25 @@ export default function ProfileScreen() {
     } finally {
       setLoadingServices(false);
     }
-  }, []);
+  }, [authLoading, isAuthenticated]);
 
   useEffect(() => {
-    loadProfile();
+    void loadProfile();
   }, [loadProfile]);
 
   useFocusEffect(
     useCallback(() => {
+      if (authLoading) return;
+
+      if (!isAuthenticated) {
+        setServiceCount(0);
+        setLoadingServices(false);
+        return;
+      }
+
       setLoadingServices(true);
-      loadServiceCount();
-    }, [loadServiceCount]),
+      void loadServiceCount();
+    }, [authLoading, isAuthenticated, loadServiceCount]),
   );
 
   const updateField = (field: keyof UserProfile, value: string) => {
@@ -107,9 +140,7 @@ export default function ProfileScreen() {
   };
 
   const requireAccount = (action: string) => {
-    if (isAuthenticated) {
-      return true;
-    }
+    if (isAuthenticated) return true;
 
     Alert.alert(
       'Necesitás una cuenta',
@@ -213,6 +244,14 @@ export default function ProfileScreen() {
   };
 
   const saveProfile = async () => {
+    if (!isAuthenticated || !userStorageKey) {
+      Alert.alert(
+        'Necesitás una cuenta',
+        'Iniciá sesión para guardar tu información personal.',
+      );
+      return;
+    }
+
     if (!profile.name.trim()) {
       Alert.alert(
         'Nombre requerido',
@@ -233,7 +272,7 @@ export default function ProfileScreen() {
       };
 
       await AsyncStorage.setItem(
-        STORAGE_KEY,
+        userStorageKey,
         JSON.stringify(updatedProfile),
       );
 
@@ -315,138 +354,68 @@ export default function ProfileScreen() {
             </Text>
 
             <Text style={styles.subtitle}>
-              Administrá tu información y tu actividad en FORMO.
+              {isAuthenticated
+                ? 'Administrá tu información y tu actividad en FORMO.'
+                : 'Accedé a tu cuenta para administrar tu actividad en FORMO.'}
             </Text>
           </View>
 
-          {/* PERFIL PERSONAL */}
+          {!isAuthenticated ? (
+            <>
+              <View style={styles.visitorCard}>
+                <View style={styles.visitorIcon}>
+                  <Ionicons
+                    name="person-outline"
+                    size={35}
+                    color={COLORS.primary}
+                  />
+                </View>
 
-          <View style={styles.profileCard}>
-            <View style={styles.profileCardTop}>
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>
-                  {initials}
+                <Text style={styles.visitorTitle}>
+                  Estás navegando como visitante
                 </Text>
 
-                <View
-                  style={[
-                    styles.avatarStatus,
-                    !isAuthenticated && styles.guestStatus,
-                  ]}
-                />
-              </View>
-
-              <View
-                style={[
-                  styles.memberBadge,
-                  !isAuthenticated && styles.guestBadge,
-                ]}
-              >
-                <Ionicons
-                  name={
-                    isAuthenticated
-                      ? 'checkmark-circle'
-                      : 'person-outline'
-                  }
-                  size={13}
-                  color={Brand.turquoise}
-                />
-
-                <Text style={styles.memberBadgeText}>
-                  {isAuthenticated
-                    ? 'CIUDADANO REGISTRADO'
-                    : 'INVITADO'}
-                </Text>
-              </View>
-            </View>
-
-            <Text style={styles.profileName}>
-              {profile.name.trim() ||
-                user?.user_metadata?.full_name ||
-                'Tu nombre'}
-            </Text>
-
-            <View style={styles.locationRow}>
-              <Ionicons
-                name="location-outline"
-                size={15}
-                color={COLORS.textSecondary}
-              />
-
-              <Text style={styles.profileLocation}>
-                {profile.location || 'Agregá tu ubicación'}
-              </Text>
-            </View>
-
-            {profile.bio.trim().length > 0 && (
-              <Text
-                style={styles.profileBio}
-                numberOfLines={3}
-              >
-                {profile.bio}
-              </Text>
-            )}
-
-            <View style={styles.statsContainer}>
-              <View style={styles.statItem}>
-                <Text style={styles.statNumber}>
-                  {loadingServices ? '...' : serviceCount}
+                <Text style={styles.visitorDescription}>
+                  Todavía no tenés una sesión iniciada. Podés explorar
+                  los servicios, comercios y eventos de Formosa sin
+                  registrarte.
                 </Text>
 
-                <Text style={styles.statLabel}>
-                  Servicios publicados
-                </Text>
-              </View>
+                <View style={styles.visitorDivider} />
 
-              <View style={styles.statDivider} />
+                <View style={styles.visitorFeature}>
+                  <Ionicons
+                    name="search-outline"
+                    size={19}
+                    color={Brand.turquoise}
+                  />
+                  <Text style={styles.visitorFeatureText}>
+                    Descubrí profesionales y servicios locales.
+                  </Text>
+                </View>
 
-              <View style={styles.statItem}>
-                <Ionicons
-                  name="people-outline"
-                  size={20}
-                  color={Brand.turquoise}
-                />
+                <View style={styles.visitorFeature}>
+                  <Ionicons
+                    name="storefront-outline"
+                    size={19}
+                    color={Brand.turquoise}
+                  />
+                  <Text style={styles.visitorFeatureText}>
+                    Conocé comercios, productos y promociones.
+                  </Text>
+                </View>
 
-                <Text style={styles.statLabel}>
-                  Talento local
-                </Text>
-              </View>
-            </View>
-          </View>
+                <View style={styles.visitorFeature}>
+                  <Ionicons
+                    name="calendar-outline"
+                    size={19}
+                    color={Brand.turquoise}
+                  />
+                  <Text style={styles.visitorFeatureText}>
+                    Explorá eventos y actividades de la ciudad.
+                  </Text>
+                </View>
 
-          {/* ESTADO DE LA CUENTA */}
-
-          <View style={styles.accountCard}>
-            <View style={styles.accountHeader}>
-              <View style={styles.accountIcon}>
-                <Ionicons
-                  name={
-                    isAuthenticated
-                      ? 'shield-checkmark-outline'
-                      : 'person-circle-outline'
-                  }
-                  size={23}
-                  color={COLORS.primary}
-                />
-              </View>
-
-              <View style={styles.accountHeaderInfo}>
-                <Text style={styles.accountTitle}>
-                  {isAuthenticated
-                    ? 'Tu cuenta FORMO'
-                    : 'Estás usando FORMO como invitado'}
-                </Text>
-
-                <Text style={styles.accountDescription}>
-                  {isAuthenticated
-                    ? user?.email || 'Cuenta registrada'
-                    : 'Explorá la comunidad y descubrí servicios. Creá una cuenta para acceder a todas las funciones.'}
-                </Text>
-              </View>
-            </View>
-
-            {!isAuthenticated ? (
-              <>
                 <Pressable
                   style={styles.accountPrimaryButton}
                   onPress={() => router.push('/register')}
@@ -470,375 +439,499 @@ export default function ProfileScreen() {
                     Ya tengo una cuenta · Iniciar sesión
                   </Text>
                 </Pressable>
-              </>
-            ) : (
+              </View>
+
               <Pressable
-                style={styles.logoutButton}
-                onPress={handleLogout}
+                style={styles.exploreButton}
+                onPress={() => router.push('/explore')}
               >
                 <Ionicons
-                  name="log-out-outline"
-                  size={18}
-                  color={COLORS.danger}
-                />
-
-                <Text style={styles.logoutButtonText}>
-                  Cerrar sesión
-                </Text>
-              </Pressable>
-            )}
-          </View>
-
-          {/* TIPO DE CUENTA */}
-
-          {isAuthenticated && (
-            <View style={styles.accountTypeCard}>
-              <View style={styles.accountTypeHeader}>
-                <View style={styles.accountTypeIcon}>
-                  <Ionicons
-                    name="swap-horizontal-outline"
-                    size={22}
-                    color={COLORS.primary}
-                  />
-                </View>
-
-                <View style={styles.accountTypeHeaderInfo}>
-                  <Text style={styles.sectionTitle}>
-                    Tipo de cuenta
-                  </Text>
-
-                  <Text style={styles.sectionSubtitle}>
-                    Elegí cómo querés participar en FORMO.
-                  </Text>
-                </View>
-              </View>
-
-              {accountType === null ? (
-                <View style={styles.accountTypeLoading}>
-                  <ActivityIndicator
-                    size="small"
-                    color={COLORS.primary}
-                  />
-                  <Text style={styles.accountTypeLoadingText}>
-                    Cargando tipo de cuenta...
-                  </Text>
-                </View>
-              ) : (
-                <>
-                  <Pressable
-                    style={[
-                      styles.accountTypeOption,
-                      accountType === 'customer' &&
-                        styles.accountTypeOptionSelected,
-                    ]}
-                    onPress={() =>
-                      handleAccountTypeChange('customer')
-                    }
-                    disabled={changingAccountType}
-                  >
-                    <View
-                      style={[
-                        styles.accountTypeOptionIcon,
-                        accountType === 'customer' &&
-                          styles.accountTypeOptionIconSelected,
-                      ]}
-                    >
-                      <Ionicons
-                        name="search-outline"
-                        size={21}
-                        color={
-                          accountType === 'customer'
-                            ? Brand.white
-                            : COLORS.primary
-                        }
-                      />
-                    </View>
-
-                    <View style={styles.accountTypeOptionInfo}>
-                      <Text style={styles.accountTypeOptionTitle}>
-                        Cliente
-                      </Text>
-
-                      <Text style={styles.accountTypeOptionDescription}>
-                        Buscá profesionales y contratá servicios.
-                      </Text>
-                    </View>
-
-                    {accountType === 'customer' ? (
-                      <Ionicons
-                        name="checkmark-circle"
-                        size={22}
-                        color={Brand.turquoise}
-                      />
-                    ) : (
-                      <Ionicons
-                        name="radio-button-off"
-                        size={22}
-                        color={COLORS.textSecondary}
-                      />
-                    )}
-                  </Pressable>
-
-                  <Pressable
-                    style={[
-                      styles.accountTypeOption,
-                      accountType === 'provider' &&
-                        styles.accountTypeOptionSelected,
-                    ]}
-                    onPress={() =>
-                      handleAccountTypeChange('provider')
-                    }
-                    disabled={changingAccountType}
-                  >
-                    <View
-                      style={[
-                        styles.accountTypeOptionIcon,
-                        accountType === 'provider' &&
-                          styles.accountTypeOptionIconSelected,
-                      ]}
-                    >
-                      <Ionicons
-                        name="briefcase-outline"
-                        size={21}
-                        color={
-                          accountType === 'provider'
-                            ? Brand.white
-                            : COLORS.primary
-                        }
-                      />
-                    </View>
-
-                    <View style={styles.accountTypeOptionInfo}>
-                      <Text style={styles.accountTypeOptionTitle}>
-                        Proveedor
-                      </Text>
-
-                      <Text style={styles.accountTypeOptionDescription}>
-                        Ofrecé tus servicios y conectá con clientes.
-                      </Text>
-                    </View>
-
-                    {accountType === 'provider' ? (
-                      <Ionicons
-                        name="checkmark-circle"
-                        size={22}
-                        color={Brand.turquoise}
-                      />
-                    ) : (
-                      <Ionicons
-                        name="radio-button-off"
-                        size={22}
-                        color={COLORS.textSecondary}
-                      />
-                    )}
-                  </Pressable>
-
-                  {changingAccountType && (
-                    <View style={styles.changingAccountType}>
-                      <ActivityIndicator
-                        size="small"
-                        color={COLORS.primary}
-                      />
-                      <Text style={styles.accountTypeLoadingText}>
-                        Actualizando tipo de cuenta...
-                      </Text>
-                    </View>
-                  )}
-
-                  <Text style={styles.accountTypeNote}>
-                    Podés cambiar esta configuración cuando quieras.
-                    Tus publicaciones existentes no se eliminan al
-                    cambiar a cliente.
-                  </Text>
-                </>
-              )}
-            </View>
-          )}
-
-          {/* ACTIVIDAD */}
-
-          <View style={styles.quickSection}>
-            <View style={styles.sectionHeader}>
-              <View>
-                <Text style={styles.sectionTitle}>
-                  Mi actividad
-                </Text>
-
-                <Text style={styles.sectionSubtitle}>
-                  Tus herramientas y publicaciones.
-                </Text>
-              </View>
-
-              <Ionicons
-                name="grid-outline"
-                size={21}
-                color={COLORS.primary}
-              />
-            </View>
-
-            <Pressable
-              style={styles.myServicesCard}
-              onPress={() => {
-                if (requireAccount('administrar tus servicios')) {
-                  router.push('/my-services' as never);
-                }
-              }}
-            >
-              <View style={styles.quickIcon}>
-                <Ionicons
-                  name="briefcase-outline"
-                  size={23}
-                  color={COLORS.primary}
-                />
-              </View>
-
-              <View style={styles.quickInfo}>
-                <Text style={styles.quickTitle}>
-                  Mis servicios
-                </Text>
-
-                <Text style={styles.quickDescription}>
-                  Administrá tus publicaciones.
-                </Text>
-              </View>
-
-              <View style={styles.countBadge}>
-                <Text style={styles.countBadgeText}>
-                  {loadingServices ? '...' : serviceCount}
-                </Text>
-              </View>
-
-              <Ionicons
-                name="chevron-forward"
-                size={19}
-                color={COLORS.textSecondary}
-              />
-            </Pressable>
-
-            <View style={styles.shortcuts}>
-              <Shortcut
-                icon="search-outline"
-                label="Explorar"
-                onPress={() => router.push('/explore')}
-              />
-
-              <Shortcut
-                icon="add-circle-outline"
-                label="Publicar"
-                onPress={() => {
-                  if (requireAccount('publicar servicios')) {
-                    router.push('/publish');
-                  }
-                }}
-              />
-
-              <Shortcut
-                icon="chatbubble-outline"
-                label="Mensajes"
-                onPress={() => {
-                  if (requireAccount('enviar mensajes')) {
-                    router.push('/messages');
-                  }
-                }}
-              />
-            </View>
-          </View>
-
-          {/* INFORMACIÓN PERSONAL */}
-
-          <View style={styles.formCard}>
-            <View style={styles.formHeader}>
-              <View style={styles.formHeaderIcon}>
-                <Ionicons
-                  name="person-outline"
+                  name="compass-outline"
                   size={20}
                   color={COLORS.primary}
                 />
-              </View>
 
-              <View style={styles.formHeaderText}>
-                <Text style={styles.sectionTitle}>
-                  Información personal
+                <Text style={styles.exploreButtonText}>
+                  Seguir explorando FORMO
                 </Text>
 
-                <Text style={styles.sectionSubtitle}>
-                  Mantené tus datos actualizados.
+                <Ionicons
+                  name="chevron-forward"
+                  size={18}
+                  color={COLORS.textSecondary}
+                />
+              </Pressable>
+            </>
+          ) : (
+            <>
+              {/* PERFIL PERSONAL */}
+
+              <View style={styles.profileCard}>
+                <View style={styles.profileCardTop}>
+                  <View style={styles.avatar}>
+                    <Text style={styles.avatarText}>
+                      {initials}
+                    </Text>
+
+                    <View style={styles.avatarStatus} />
+                  </View>
+
+                  <View style={styles.memberBadge}>
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={13}
+                      color={Brand.turquoise}
+                    />
+
+                    <Text style={styles.memberBadgeText}>
+                      CIUDADANO REGISTRADO
+                    </Text>
+                  </View>
+                </View>
+
+                <Text style={styles.profileName}>
+                  {profile.name.trim() ||
+                    user?.user_metadata?.full_name ||
+                    'Tu nombre'}
                 </Text>
-              </View>
-            </View>
 
-            <FormField
-              label="Nombre y apellido"
-              placeholder="Ej. Juan Pérez"
-              value={profile.name}
-              onChangeText={(value) => updateField('name', value)}
-              icon="person-outline"
-              maxLength={60}
-            />
-
-            <FormField
-              label="Teléfono de contacto"
-              placeholder="Ej. 3704 123456"
-              value={profile.phone}
-              onChangeText={(value) => updateField('phone', value)}
-              icon="call-outline"
-              keyboardType="phone-pad"
-              maxLength={25}
-            />
-
-            <FormField
-              label="Ubicación"
-              placeholder="Ej. Formosa Capital"
-              value={profile.location}
-              onChangeText={(value) => updateField('location', value)}
-              icon="location-outline"
-              maxLength={80}
-            />
-
-            <Text style={styles.label}>
-              Sobre mí
-            </Text>
-
-            <TextInput
-              style={[styles.input, styles.bioInput]}
-              placeholder="Contanos un poco sobre vos, tu experiencia y tus intereses..."
-              placeholderTextColor={COLORS.textSecondary}
-              value={profile.bio}
-              onChangeText={(value) => updateField('bio', value)}
-              multiline
-              textAlignVertical="top"
-              maxLength={300}
-            />
-
-            <Text style={styles.characterCount}>
-              {profile.bio.length}/300 caracteres
-            </Text>
-
-            <Pressable
-              style={[
-                styles.saveButton,
-                saving && styles.disabledButton,
-              ]}
-              onPress={saveProfile}
-              disabled={saving}
-            >
-              {saving ? (
-                <ActivityIndicator color={Brand.white} />
-              ) : (
-                <>
+                <View style={styles.locationRow}>
                   <Ionicons
-                    name="checkmark-circle-outline"
-                    size={19}
-                    color={Brand.white}
+                    name="location-outline"
+                    size={15}
+                    color={COLORS.textSecondary}
                   />
 
-                  <Text style={styles.saveButtonText}>
-                    Guardar cambios
+                  <Text style={styles.profileLocation}>
+                    {profile.location || 'Agregá tu ubicación'}
                   </Text>
-                </>
-              )}
-            </Pressable>
-          </View>
+                </View>
+
+                {profile.bio.trim().length > 0 && (
+                  <Text
+                    style={styles.profileBio}
+                    numberOfLines={3}
+                  >
+                    {profile.bio}
+                  </Text>
+                )}
+
+                <View style={styles.statsContainer}>
+                  <View style={styles.statItem}>
+                    <Text style={styles.statNumber}>
+                      {loadingServices ? '...' : serviceCount}
+                    </Text>
+
+                    <Text style={styles.statLabel}>
+                      Servicios publicados
+                    </Text>
+                  </View>
+
+                  <View style={styles.statDivider} />
+
+                  <View style={styles.statItem}>
+                    <Ionicons
+                      name="people-outline"
+                      size={20}
+                      color={Brand.turquoise}
+                    />
+
+                    <Text style={styles.statLabel}>
+                      Talento local
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              {/* ESTADO DE LA CUENTA */}
+
+              <View style={styles.accountCard}>
+                <View style={styles.accountHeader}>
+                  <View style={styles.accountIcon}>
+                    <Ionicons
+                      name="shield-checkmark-outline"
+                      size={23}
+                      color={COLORS.primary}
+                    />
+                  </View>
+
+                  <View style={styles.accountHeaderInfo}>
+                    <Text style={styles.accountTitle}>
+                      Tu cuenta FORMO
+                    </Text>
+
+                    <Text style={styles.accountDescription}>
+                      {user?.email || 'Cuenta registrada'}
+                    </Text>
+                  </View>
+                </View>
+
+                <Pressable
+                  style={styles.logoutButton}
+                  onPress={handleLogout}
+                >
+                  <Ionicons
+                    name="log-out-outline"
+                    size={18}
+                    color={COLORS.danger}
+                  />
+
+                  <Text style={styles.logoutButtonText}>
+                    Cerrar sesión
+                  </Text>
+                </Pressable>
+              </View>
+
+              {/* TIPO DE CUENTA */}
+
+              <View style={styles.accountTypeCard}>
+                <View style={styles.accountTypeHeader}>
+                  <View style={styles.accountTypeIcon}>
+                    <Ionicons
+                      name="swap-horizontal-outline"
+                      size={22}
+                      color={COLORS.primary}
+                    />
+                  </View>
+
+                  <View style={styles.accountTypeHeaderInfo}>
+                    <Text style={styles.sectionTitle}>
+                      Tipo de cuenta
+                    </Text>
+
+                    <Text style={styles.sectionSubtitle}>
+                      Elegí cómo querés participar en FORMO.
+                    </Text>
+                  </View>
+                </View>
+
+                {accountType === null ? (
+                  <View style={styles.accountTypeLoading}>
+                    <ActivityIndicator
+                      size="small"
+                      color={COLORS.primary}
+                    />
+                    <Text style={styles.accountTypeLoadingText}>
+                      Cargando tipo de cuenta...
+                    </Text>
+                  </View>
+                ) : (
+                  <>
+                    <Pressable
+                      style={[
+                        styles.accountTypeOption,
+                        accountType === 'customer' &&
+                          styles.accountTypeOptionSelected,
+                      ]}
+                      onPress={() =>
+                        handleAccountTypeChange('customer')
+                      }
+                      disabled={changingAccountType}
+                    >
+                      <View
+                        style={[
+                          styles.accountTypeOptionIcon,
+                          accountType === 'customer' &&
+                            styles.accountTypeOptionIconSelected,
+                        ]}
+                      >
+                        <Ionicons
+                          name="search-outline"
+                          size={21}
+                          color={
+                            accountType === 'customer'
+                              ? Brand.white
+                              : COLORS.primary
+                          }
+                        />
+                      </View>
+
+                      <View style={styles.accountTypeOptionInfo}>
+                        <Text style={styles.accountTypeOptionTitle}>
+                          Cliente
+                        </Text>
+
+                        <Text style={styles.accountTypeOptionDescription}>
+                          Buscá profesionales y contratá servicios.
+                        </Text>
+                      </View>
+
+                      {accountType === 'customer' ? (
+                        <Ionicons
+                          name="checkmark-circle"
+                          size={22}
+                          color={Brand.turquoise}
+                        />
+                      ) : (
+                        <Ionicons
+                          name="radio-button-off"
+                          size={22}
+                          color={COLORS.textSecondary}
+                        />
+                      )}
+                    </Pressable>
+
+                    <Pressable
+                      style={[
+                        styles.accountTypeOption,
+                        accountType === 'provider' &&
+                          styles.accountTypeOptionSelected,
+                      ]}
+                      onPress={() =>
+                        handleAccountTypeChange('provider')
+                      }
+                      disabled={changingAccountType}
+                    >
+                      <View
+                        style={[
+                          styles.accountTypeOptionIcon,
+                          accountType === 'provider' &&
+                            styles.accountTypeOptionIconSelected,
+                        ]}
+                      >
+                        <Ionicons
+                          name="briefcase-outline"
+                          size={21}
+                          color={
+                            accountType === 'provider'
+                              ? Brand.white
+                              : COLORS.primary
+                          }
+                        />
+                      </View>
+
+                      <View style={styles.accountTypeOptionInfo}>
+                        <Text style={styles.accountTypeOptionTitle}>
+                          Proveedor
+                        </Text>
+
+                        <Text style={styles.accountTypeOptionDescription}>
+                          Ofrecé tus servicios y conectá con clientes.
+                        </Text>
+                      </View>
+
+                      {accountType === 'provider' ? (
+                        <Ionicons
+                          name="checkmark-circle"
+                          size={22}
+                          color={Brand.turquoise}
+                        />
+                      ) : (
+                        <Ionicons
+                          name="radio-button-off"
+                          size={22}
+                          color={COLORS.textSecondary}
+                        />
+                      )}
+                    </Pressable>
+
+                    {changingAccountType && (
+                      <View style={styles.changingAccountType}>
+                        <ActivityIndicator
+                          size="small"
+                          color={COLORS.primary}
+                        />
+                        <Text style={styles.accountTypeLoadingText}>
+                          Actualizando tipo de cuenta...
+                        </Text>
+                      </View>
+                    )}
+
+                    <Text style={styles.accountTypeNote}>
+                      Podés cambiar esta configuración cuando quieras.
+                      Tus publicaciones existentes no se eliminan al
+                      cambiar a cliente.
+                    </Text>
+                  </>
+                )}
+              </View>
+
+              {/* ACTIVIDAD */}
+
+              <View style={styles.quickSection}>
+                <View style={styles.sectionHeader}>
+                  <View>
+                    <Text style={styles.sectionTitle}>
+                      Mi actividad
+                    </Text>
+
+                    <Text style={styles.sectionSubtitle}>
+                      Tus herramientas y publicaciones.
+                    </Text>
+                  </View>
+
+                  <Ionicons
+                    name="grid-outline"
+                    size={21}
+                    color={COLORS.primary}
+                  />
+                </View>
+
+                <Pressable
+                  style={styles.myServicesCard}
+                  onPress={() => {
+                    if (requireAccount('administrar tus servicios')) {
+                      router.push('/my-services' as never);
+                    }
+                  }}
+                >
+                  <View style={styles.quickIcon}>
+                    <Ionicons
+                      name="briefcase-outline"
+                      size={23}
+                      color={COLORS.primary}
+                    />
+                  </View>
+
+                  <View style={styles.quickInfo}>
+                    <Text style={styles.quickTitle}>
+                      Mis servicios
+                    </Text>
+
+                    <Text style={styles.quickDescription}>
+                      Administrá tus publicaciones.
+                    </Text>
+                  </View>
+
+                  <View style={styles.countBadge}>
+                    <Text style={styles.countBadgeText}>
+                      {loadingServices ? '...' : serviceCount}
+                    </Text>
+                  </View>
+
+                  <Ionicons
+                    name="chevron-forward"
+                    size={19}
+                    color={COLORS.textSecondary}
+                  />
+                </Pressable>
+
+                <View style={styles.shortcuts}>
+                  <Shortcut
+                    icon="search-outline"
+                    label="Explorar"
+                    onPress={() => router.push('/explore')}
+                  />
+
+                  <Shortcut
+                    icon="add-circle-outline"
+                    label="Publicar"
+                    onPress={() => {
+                      if (requireAccount('publicar servicios')) {
+                        router.push('/publish');
+                      }
+                    }}
+                  />
+
+                  <Shortcut
+                    icon="chatbubble-outline"
+                    label="Mensajes"
+                    onPress={() => {
+                      if (requireAccount('enviar mensajes')) {
+                        router.push('/messages');
+                      }
+                    }}
+                  />
+                </View>
+              </View>
+
+              {/* INFORMACIÓN PERSONAL */}
+
+              <View style={styles.formCard}>
+                <View style={styles.formHeader}>
+                  <View style={styles.formHeaderIcon}>
+                    <Ionicons
+                      name="person-outline"
+                      size={20}
+                      color={COLORS.primary}
+                    />
+                  </View>
+
+                  <View style={styles.formHeaderText}>
+                    <Text style={styles.sectionTitle}>
+                      Información personal
+                    </Text>
+
+                    <Text style={styles.sectionSubtitle}>
+                      Mantené tus datos actualizados.
+                    </Text>
+                  </View>
+                </View>
+
+                <FormField
+                  label="Nombre y apellido"
+                  placeholder="Ej. Juan Pérez"
+                  value={profile.name}
+                  onChangeText={(value) => updateField('name', value)}
+                  icon="person-outline"
+                  maxLength={60}
+                />
+
+                <FormField
+                  label="Teléfono de contacto"
+                  placeholder="Ej. 3704 123456"
+                  value={profile.phone}
+                  onChangeText={(value) => updateField('phone', value)}
+                  icon="call-outline"
+                  keyboardType="phone-pad"
+                  maxLength={25}
+                />
+
+                <FormField
+                  label="Ubicación"
+                  placeholder="Ej. Formosa Capital"
+                  value={profile.location}
+                  onChangeText={(value) => updateField('location', value)}
+                  icon="location-outline"
+                  maxLength={80}
+                />
+
+                <Text style={styles.label}>
+                  Sobre mí
+                </Text>
+
+                <TextInput
+                  style={[styles.input, styles.bioInput]}
+                  placeholder="Contanos un poco sobre vos, tu experiencia y tus intereses..."
+                  placeholderTextColor={COLORS.textSecondary}
+                  value={profile.bio}
+                  onChangeText={(value) => updateField('bio', value)}
+                  multiline
+                  textAlignVertical="top"
+                  maxLength={300}
+                />
+
+                <Text style={styles.characterCount}>
+                  {profile.bio.length}/300 caracteres
+                </Text>
+
+                <Pressable
+                  style={[
+                    styles.saveButton,
+                    saving && styles.disabledButton,
+                  ]}
+                  onPress={saveProfile}
+                  disabled={saving}
+                >
+                  {saving ? (
+                    <ActivityIndicator color={Brand.white} />
+                  ) : (
+                    <>
+                      <Ionicons
+                        name="checkmark-circle-outline"
+                        size={19}
+                        color={Brand.white}
+                      />
+
+                      <Text style={styles.saveButtonText}>
+                        Guardar cambios
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
+              </View>
+            </>
+          )}
 
           {/* PIE */}
 
@@ -978,6 +1071,105 @@ const styles = StyleSheet.create({
     marginTop: 7,
     lineHeight: 19,
   },
+  visitorCard: {
+    backgroundColor: Brand.white,
+    borderRadius: Radius.extraLarge,
+    padding: 22,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+  },
+  visitorIcon: {
+    width: 76,
+    height: 76,
+    borderRadius: 25,
+    backgroundColor: COLORS.backgroundSelected,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 19,
+  },
+  visitorTitle: {
+    fontSize: 19,
+    fontWeight: '900',
+    color: COLORS.text,
+    textAlign: 'center',
+  },
+  visitorDescription: {
+    fontSize: 13,
+    lineHeight: 20,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    marginTop: 10,
+  },
+  visitorDivider: {
+    height: 1,
+    backgroundColor: COLORS.border,
+    alignSelf: 'stretch',
+    marginVertical: 20,
+  },
+  visitorFeature: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'stretch',
+    gap: 11,
+    marginBottom: 15,
+  },
+  visitorFeatureText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 18,
+    color: COLORS.text,
+  },
+  accountPrimaryButton: {
+    backgroundColor: COLORS.primary,
+    borderRadius: Radius.medium,
+    minHeight: 51,
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'stretch',
+    marginTop: 12,
+  },
+  accountPrimaryText: {
+    color: Brand.white,
+    fontWeight: '800',
+    fontSize: 14,
+  },
+  accountSecondaryButton: {
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: Radius.medium,
+    minHeight: 48,
+    padding: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'stretch',
+    marginTop: 10,
+  },
+  accountSecondaryText: {
+    color: COLORS.primary,
+    fontWeight: '800',
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  exploreButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    backgroundColor: Brand.white,
+    borderRadius: Radius.large,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 17,
+    marginTop: 16,
+  },
+  exploreButtonText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '800',
+    color: COLORS.text,
+  },
   profileCard: {
     backgroundColor: Brand.white,
     borderRadius: Radius.extraLarge,
@@ -1015,9 +1207,6 @@ const styles = StyleSheet.create({
     right: -2,
     bottom: 1,
   },
-  guestStatus: {
-    backgroundColor: '#F59E0B',
-  },
   memberBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1026,9 +1215,6 @@ const styles = StyleSheet.create({
     borderRadius: Radius.full,
     paddingHorizontal: 10,
     paddingVertical: 7,
-  },
-  guestBadge: {
-    backgroundColor: '#FFF5E5',
   },
   memberBadgeText: {
     fontSize: 9,
@@ -1120,36 +1306,6 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: COLORS.textSecondary,
     marginTop: 5,
-  },
-  accountPrimaryButton: {
-    backgroundColor: COLORS.primary,
-    borderRadius: Radius.medium,
-    minHeight: 51,
-    flexDirection: 'row',
-    gap: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 17,
-  },
-  accountPrimaryText: {
-    color: Brand.white,
-    fontWeight: '800',
-    fontSize: 14,
-  },
-  accountSecondaryButton: {
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: Radius.medium,
-    minHeight: 48,
-    padding: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 10,
-  },
-  accountSecondaryText: {
-    color: COLORS.primary,
-    fontWeight: '800',
-    fontSize: 13,
   },
   logoutButton: {
     borderWidth: 1,

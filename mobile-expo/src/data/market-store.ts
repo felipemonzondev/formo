@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 
 const MEDIA_BUCKET = 'market-media';
 const MAX_MEDIA_SIZE = 100 * 1024 * 1024;
+const MAX_MEDIA_PER_POST = 10;
 
 export type MarketPostType = 'product' | 'promotion' | 'news';
 export type MarketPostStatus = 'draft' | 'published' | 'archived';
@@ -418,14 +419,15 @@ export async function getMyBusinesses(): Promise<Business[]> {
 export async function getBusiness(
   businessId: string,
 ): Promise<Business> {
-  const userId = await getCurrentUserId();
+  if (!businessId?.trim()) {
+    throw new Error('No encontramos el comercio solicitado.');
+  }
 
   const { data, error } = await supabase
     .from('businesses')
     .select('*')
-    .eq('id', businessId)
-    .or(`is_active.eq.true,owner_id.eq.${userId}`)
-    .single();
+    .eq('id', businessId.trim())
+    .maybeSingle();
 
   throwIfError(error);
 
@@ -820,6 +822,10 @@ async function uploadPostMedia(
 ): Promise<MarketMedia[]> {
   if (assets.length === 0) return [];
 
+  if (assets.length > MAX_MEDIA_PER_POST) {
+    throw new Error('Cada publicación permite como máximo 10 archivos entre fotos y videos.');
+  }
+
   const uploadedPaths: string[] = [];
   const insertedMedia: Omit<MarketMedia, 'id' | 'created_at'>[] = [];
 
@@ -897,6 +903,10 @@ export async function createMarketPost(
   const userId = await getCurrentUserId();
 
   await ensureBusinessOwnership(input.business_id);
+
+  if (assets.length > MAX_MEDIA_PER_POST) {
+    throw new Error('Cada publicación permite como máximo 10 archivos entre fotos y videos.');
+  }
 
   if (!input.title.trim()) {
     throw new Error('La publicación necesita un título.');
@@ -1002,6 +1012,10 @@ export async function updateMarketPost(
     throw new Error(
       'La lista de archivos contiene elementos duplicados.',
     );
+  }
+
+  if (keepMediaIds.length + newAssets.length > MAX_MEDIA_PER_POST) {
+    throw new Error('Cada publicación permite como máximo 10 archivos entre fotos y videos.');
   }
 
   const removedMedia = currentMedia.filter(
@@ -1307,3 +1321,4 @@ export async function deleteMarketMedia(
 
   await removeStorageFiles([data.storage_path]);
 }
+

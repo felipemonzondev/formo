@@ -1,5 +1,5 @@
-
-import React, { useCallback, useState } from 'react';
+﻿
+import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -37,7 +37,13 @@ const COLORS = {
   warning: '#B7791F',
 };
 
+function isValidDate(value: string): boolean {
+  return Number.isFinite(new Date(value).getTime());
+}
+
 function formatDate(value: string): string {
+  if (!isValidDate(value)) return 'Fecha no disponible';
+
   return new Date(value).toLocaleDateString('es-AR', {
     day: 'numeric',
     month: 'short',
@@ -76,7 +82,11 @@ function getStatusColor(status: FormoEvent['status']): string {
 }
 
 export default function MyEventsScreen() {
-  const { user, isGuest } = useAuth();
+  const {
+    user,
+    isGuest,
+    loading: authLoading,
+  } = useAuth();
 
   const [events, setEvents] = useState<FormoEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -84,38 +94,70 @@ export default function MyEventsScreen() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState('');
 
-  const loadEvents = useCallback(async () => {
-    if (!user?.id || isGuest) {
-      setEvents([]);
-      setLoading(false);
-      return;
-    }
+  const requestRef = useRef(0);
+  const deletingRef = useRef<string | null>(null);
 
-    setError('');
+  const isAuthenticated = Boolean(user?.id && !isGuest);
 
-    try {
-      const result = await getMyEvents();
-      setEvents(result);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'No pudimos cargar tus eventos.',
-      );
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [user?.id, isGuest]);
+  const loadEvents = useCallback(
+    async (showLoader = false) => {
+      if (authLoading) return;
+
+      const requestId = ++requestRef.current;
+
+      if (showLoader) {
+        setLoading(true);
+      }
+
+      setError('');
+
+      if (!isAuthenticated) {
+        setEvents([]);
+        setLoading(false);
+        setRefreshing(false);
+        return;
+      }
+
+      try {
+        const result = await getMyEvents();
+
+        if (requestId !== requestRef.current) return;
+
+        setEvents(result);
+      } catch (err) {
+        if (requestId !== requestRef.current) return;
+
+        setEvents([]);
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'No pudimos cargar tus eventos.',
+        );
+      } finally {
+        if (requestId === requestRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [authLoading, isAuthenticated],
+  );
 
   useFocusEffect(
     useCallback(() => {
-      setLoading(true);
-      loadEvents();
-    }, [loadEvents]),
+      if (authLoading) return;
+
+      void loadEvents(true);
+
+      return () => {
+        requestRef.current += 1;
+      };
+    }, [authLoading, loadEvents]),
   );
 
   const handleDelete = (event: FormoEvent) => {
+    if (!isAuthenticated || deletingRef.current) return;
+
     Alert.alert(
       'Eliminar evento',
       `¿Querés eliminar "${event.title}"? Esta acción también eliminará sus inscripciones y no se puede deshacer.`,
@@ -125,13 +167,18 @@ export default function MyEventsScreen() {
           text: 'Eliminar',
           style: 'destructive',
           onPress: async () => {
+            if (deletingRef.current) return;
+
+            deletingRef.current = event.id;
             setDeletingId(event.id);
 
             try {
               await deleteEvent(event.id);
+
               setEvents((current) =>
                 current.filter((item) => item.id !== event.id),
               );
+
               Alert.alert('Evento eliminado', 'El evento fue eliminado.');
             } catch (err) {
               Alert.alert(
@@ -141,6 +188,7 @@ export default function MyEventsScreen() {
                   : 'Ocurrió un error al eliminar el evento.',
               );
             } finally {
+              deletingRef.current = null;
               setDeletingId(null);
             }
           },
@@ -171,6 +219,7 @@ export default function MyEventsScreen() {
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={() => openEvent(item)}
+          disabled={Boolean(deletingId)}
         >
           <View style={styles.cardHeader}>
             <View style={styles.titleContainer}>
@@ -237,7 +286,7 @@ export default function MyEventsScreen() {
             style={styles.editButton}
             activeOpacity={0.8}
             onPress={() => editEvent(item)}
-            disabled={deleting}
+            disabled={Boolean(deletingId)}
           >
             <Ionicons
               name="create-outline"
@@ -251,7 +300,7 @@ export default function MyEventsScreen() {
             style={styles.deleteButton}
             activeOpacity={0.8}
             onPress={() => handleDelete(item)}
-            disabled={deleting}
+            disabled={Boolean(deletingId)}
           >
             {deleting ? (
               <ActivityIndicator size="small" color={COLORS.danger} />
@@ -270,6 +319,83 @@ export default function MyEventsScreen() {
       </View>
     );
   };
+
+  if (authLoading || loading) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={COLORS.primary} />
+          <Text style={styles.mutedText}>Cargando tus eventos...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <StatusBar barStyle="dark-content" />
+
+        <View style={styles.header}>
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={() => router.back()}
+          >
+            <Ionicons
+              name="arrow-back"
+              size={22}
+              color={COLORS.navy}
+            />
+          </TouchableOpacity>
+
+          <View style={styles.headerTextContainer}>
+            <Text style={styles.eyebrow}>FORMO</Text>
+            <Text style={styles.headerTitle}>Mis eventos</Text>
+          </View>
+        </View>
+
+        <View style={styles.centerContent}>
+          <View style={styles.emptyIcon}>
+            <Ionicons
+              name="person-outline"
+              size={42}
+              color={COLORS.primary}
+            />
+          </View>
+          <Text style={styles.emptyTitle}>
+            Estás navegando como visitante
+          </Text>
+          <Text style={styles.emptyDescription}>
+            Para organizar y administrar eventos necesitás una cuenta.
+            Iniciá sesión o registrate para continuar.
+          </Text>
+
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={() => router.push('/register')}
+          >
+            <Text style={styles.primaryButtonText}>Crear cuenta</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.secondaryButton}
+            onPress={() => router.push('/login')}
+          >
+            <Text style={styles.secondaryButtonText}>Iniciar sesión</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.textButton}
+            onPress={() => router.replace('/events' as never)}
+          >
+            <Text style={styles.textButtonText}>
+              Seguir explorando eventos
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -298,17 +424,13 @@ export default function MyEventsScreen() {
         <TouchableOpacity
           style={styles.createButton}
           onPress={() => router.push('/events/create' as never)}
+          disabled={Boolean(deletingId)}
         >
           <Ionicons name="add" size={23} color={COLORS.white} />
         </TouchableOpacity>
       </View>
 
-      {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={COLORS.primary} />
-          <Text style={styles.mutedText}>Cargando tus eventos...</Text>
-        </View>
-      ) : error ? (
+      {error ? (
         <View style={styles.center}>
           <Ionicons
             name="cloud-offline-outline"
@@ -321,10 +443,7 @@ export default function MyEventsScreen() {
           <Text style={styles.emptyDescription}>{error}</Text>
           <TouchableOpacity
             style={styles.primaryButton}
-            onPress={() => {
-              setLoading(true);
-              loadEvents();
-            }}
+            onPress={() => void loadEvents(true)}
           >
             <Text style={styles.primaryButtonText}>Reintentar</Text>
           </TouchableOpacity>
@@ -343,8 +462,9 @@ export default function MyEventsScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => {
+                if (refreshing) return;
                 setRefreshing(true);
-                loadEvents();
+                void loadEvents(false);
               }}
               tintColor={COLORS.primary}
               colors={[COLORS.primary]}
@@ -526,6 +646,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 30,
   },
+  centerContent: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+  },
   mutedText: {
     color: COLORS.muted,
     fontSize: 13,
@@ -572,10 +698,37 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary,
     alignItems: 'center',
     justifyContent: 'center',
+    width: '100%',
   },
   primaryButtonText: {
     color: COLORS.white,
     fontSize: 13,
     fontWeight: '800',
   },
+  secondaryButton: {
+    minHeight: 44,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    marginTop: 10,
+  },
+  secondaryButtonText: {
+    color: COLORS.primary,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  textButton: {
+    padding: 14,
+    marginTop: 5,
+  },
+  textButtonText: {
+    color: COLORS.primary,
+    fontSize: 13,
+    fontWeight: '700',
+  },
 });
+

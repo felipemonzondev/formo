@@ -98,8 +98,15 @@ async function getCurrentUserId(): Promise<string> {
   } = await supabase.auth.getUser();
 
   if (error) throw error;
+
   if (!user) {
     throw new Error('Necesitás iniciar sesión para continuar.');
+  }
+
+  if (user.is_anonymous) {
+    throw new Error(
+      'Necesitás una cuenta registrada para gestionar eventos.',
+    );
   }
 
   return user.id;
@@ -191,12 +198,40 @@ async function mapEvents(rows: EventRow[]): Promise<FormoEvent[]> {
 }
 
 function validateEventInput(input: EventInput): void {
-  if (input.title.trim().length < 3) {
+  if (!input.title?.trim() || input.title.trim().length < 3) {
     throw new Error('El título debe tener al menos 3 caracteres.');
   }
 
   if (input.title.trim().length > 120) {
     throw new Error('El título no puede superar los 120 caracteres.');
+  }
+
+  if ((input.description?.trim().length || 0) > 3000) {
+    throw new Error('La descripción no puede superar los 3000 caracteres.');
+  }
+
+  if (!input.category?.trim() || input.category.trim().length > 60) {
+    throw new Error('Seleccioná una categoría válida.');
+  }
+
+  if (!input.locationName?.trim()) {
+    throw new Error('Ingresá el nombre del lugar del evento.');
+  }
+
+  if (input.locationName.trim().length > 150) {
+    throw new Error('El nombre del lugar no puede superar los 150 caracteres.');
+  }
+
+  if (!input.city?.trim()) {
+    throw new Error('Ingresá la ciudad del evento.');
+  }
+
+  if (input.city.trim().length > 100) {
+    throw new Error('La ciudad no puede superar los 100 caracteres.');
+  }
+
+  if ((input.address?.trim().length || 0) > 200) {
+    throw new Error('La dirección no puede superar los 200 caracteres.');
   }
 
   if (!input.startsAt || !input.endsAt) {
@@ -227,12 +262,26 @@ function validateEventInput(input: EventInput): void {
     throw new Error('La capacidad debe ser un número entero mayor a cero.');
   }
 
-  if (!input.locationName.trim()) {
-    throw new Error('Ingresá el nombre del lugar del evento.');
+  if (!['ARS', 'USD'].includes(input.currency)) {
+    throw new Error('La moneda seleccionada no es válida.');
   }
 
-  if (!input.city.trim()) {
-    throw new Error('Ingresá la ciudad del evento.');
+  if (
+    !['draft', 'published', 'cancelled', 'completed'].includes(input.status)
+  ) {
+    throw new Error('El estado del evento no es válido.');
+  }
+
+  if (input.coverUrl?.trim()) {
+    try {
+      const url = new URL(input.coverUrl.trim());
+
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+        throw new Error();
+      }
+    } catch {
+      throw new Error('La URL de portada no es válida.');
+    }
   }
 }
 
@@ -240,7 +289,7 @@ function toDatabasePayload(input: EventInput) {
   return {
     title: input.title.trim(),
     description: input.description.trim(),
-    category: input.category.trim() || 'General',
+    category: input.category.trim(),
     cover_url: input.coverUrl?.trim() || null,
     location_name: input.locationName.trim(),
     address: input.address.trim(),
@@ -252,6 +301,16 @@ function toDatabasePayload(input: EventInput) {
     currency: input.currency,
     status: input.status,
   };
+}
+
+function normalizeEventId(eventId: string): string {
+  const normalized = eventId?.trim();
+
+  if (!normalized) {
+    throw new Error('El identificador del evento no es válido.');
+  }
+
+  return normalized;
 }
 
 export async function getEvents(): Promise<FormoEvent[]> {
@@ -270,10 +329,12 @@ export async function getEvents(): Promise<FormoEvent[]> {
 export async function getEvent(
   eventId: string,
 ): Promise<FormoEvent | undefined> {
+  const id = normalizeEventId(eventId);
+
   const { data, error } = await supabase
     .from('events')
     .select('*')
-    .eq('id', eventId)
+    .eq('id', id)
     .maybeSingle();
 
   if (error) throw error;
@@ -328,30 +389,32 @@ export async function updateEvent(
 ): Promise<FormoEvent> {
   validateEventInput(input);
 
+  const id = normalizeEventId(eventId);
   const userId = await getCurrentUserId();
 
   const { data: current, error: currentError } = await supabase
     .from('events')
     .select('published_at, status')
-    .eq('id', eventId)
+    .eq('id', id)
     .eq('organizer_id', userId)
     .single();
 
   if (currentError) throw currentError;
 
   const payload = toDatabasePayload(input);
-  const shouldSetPublishedAt =
-    input.status === 'published' && !current.published_at;
+
+  const isBeingPublished =
+    input.status === 'published' && current.status !== 'published';
 
   const { data, error } = await supabase
     .from('events')
     .update({
       ...payload,
-      ...(shouldSetPublishedAt
+      ...(isBeingPublished
         ? { published_at: new Date().toISOString() }
         : {}),
     })
-    .eq('id', eventId)
+    .eq('id', id)
     .eq('organizer_id', userId)
     .select('*')
     .single();
@@ -363,12 +426,13 @@ export async function updateEvent(
 }
 
 export async function deleteEvent(eventId: string): Promise<void> {
+  const id = normalizeEventId(eventId);
   const userId = await getCurrentUserId();
 
   const { data, error } = await supabase
     .from('events')
     .delete()
-    .eq('id', eventId)
+    .eq('id', id)
     .eq('organizer_id', userId)
     .select('id')
     .maybeSingle();
@@ -385,11 +449,13 @@ export async function deleteEvent(eventId: string): Promise<void> {
 export async function registerForEvent(
   eventId: string,
 ): Promise<string> {
+  const id = normalizeEventId(eventId);
+
   await getCurrentUserId();
 
   const { data, error } = await supabase.rpc(
     'register_for_event',
-    { p_event_id: eventId },
+    { p_event_id: id },
   );
 
   if (error) throw error;
@@ -400,11 +466,13 @@ export async function registerForEvent(
 export async function cancelEventRegistration(
   eventId: string,
 ): Promise<boolean> {
+  const id = normalizeEventId(eventId);
+
   await getCurrentUserId();
 
   const { data, error } = await supabase.rpc(
     'cancel_event_registration',
-    { p_event_id: eventId },
+    { p_event_id: id },
   );
 
   if (error) throw error;
@@ -415,18 +483,20 @@ export async function cancelEventRegistration(
 export async function isRegisteredForEvent(
   eventId: string,
 ): Promise<boolean> {
+  const id = normalizeEventId(eventId);
+
   const {
     data: { user },
     error: authError,
   } = await supabase.auth.getUser();
 
   if (authError) throw authError;
-  if (!user) return false;
+  if (!user || user.is_anonymous) return false;
 
   const { data, error } = await supabase
     .from('event_participants')
     .select('id')
-    .eq('event_id', eventId)
+    .eq('event_id', id)
     .eq('user_id', user.id)
     .maybeSingle();
 

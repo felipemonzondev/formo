@@ -20,6 +20,7 @@ import {
   Radius,
   Spacing,
 } from '@/constants/theme';
+import { useAuth } from '@/contexts/auth-context';
 import {
   deleteService,
   getMyServices,
@@ -29,11 +30,28 @@ import {
 const C = Colors.light;
 
 export default function MyServicesScreen() {
+  const {
+    loading: authLoading,
+    isAuthenticated,
+    accountType,
+  } = useAuth();
+
   const [items, setItems] = useState<PublishedService[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const isProvider = isAuthenticated && accountType === 'provider';
+
   const loadServices = useCallback(async () => {
+    if (authLoading) return;
+
+    if (!isProvider) {
+      setItems([]);
+      setLoading(false);
+      return;
+    }
+
     try {
+      setLoading(true);
       const result = await getMyServices();
       setItems(result);
     } catch {
@@ -41,7 +59,7 @@ export default function MyServicesScreen() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [authLoading, isProvider]);
 
   useFocusEffect(
     useCallback(() => {
@@ -62,6 +80,7 @@ export default function MyServicesScreen() {
             try {
               await deleteService(service.id);
               await loadServices();
+
               Alert.alert(
                 'Publicación eliminada',
                 'El servicio fue eliminado correctamente.',
@@ -162,6 +181,112 @@ export default function MyServicesScreen() {
     </View>
   );
 
+  if (authLoading || (isProvider && loading)) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <View style={styles.header}>
+          <Pressable
+            style={styles.backButton}
+            onPress={() => router.back()}
+          >
+            <Ionicons name="arrow-back" size={21} color={C.text} />
+          </Pressable>
+          <FormoLogo size={33} />
+        </View>
+
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={Brand.primary} />
+          <Text style={styles.loadingText}>
+            {authLoading
+              ? 'Verificando tu cuenta...'
+              : 'Cargando tus publicaciones...'}
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!isProvider) {
+    const isVisitor = !isAuthenticated;
+
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <View style={styles.header}>
+          <Pressable
+            style={styles.backButton}
+            onPress={() => router.back()}
+          >
+            <Ionicons name="arrow-back" size={21} color={C.text} />
+          </Pressable>
+          <FormoLogo size={33} />
+        </View>
+
+        <View style={styles.accessContainer}>
+          <View style={styles.accessIcon}>
+            <Ionicons
+              name={isVisitor ? 'person-outline' : 'briefcase-outline'}
+              size={39}
+              color={Brand.primary}
+            />
+          </View>
+
+          <Text style={styles.accessTitle}>
+            {isVisitor
+              ? 'Estás navegando como visitante'
+              : 'Esta sección es para prestadores'}
+          </Text>
+
+          <Text style={styles.accessDescription}>
+            {isVisitor
+              ? 'Para publicar y administrar tus servicios necesitás crear una cuenta o iniciar sesión como prestador.'
+              : 'La administración de servicios está disponible para las cuentas de prestadores. Podés seguir explorando FORMO con tu cuenta actual.'}
+          </Text>
+
+          {isVisitor ? (
+            <>
+              <Pressable
+                style={styles.accessPrimaryButton}
+                onPress={() => router.push('/register' as never)}
+              >
+                <Ionicons
+                  name="person-add-outline"
+                  size={19}
+                  color={Brand.white}
+                />
+                <Text style={styles.accessPrimaryText}>
+                  Crear una cuenta
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={styles.accessSecondaryButton}
+                onPress={() => router.push('/login' as never)}
+              >
+                <Text style={styles.accessSecondaryText}>
+                  Ya tengo una cuenta
+                </Text>
+              </Pressable>
+            </>
+          ) : null}
+
+          <Pressable
+            style={styles.exploreButton}
+            onPress={() => router.replace('/explore' as never)}
+          >
+            <Ionicons
+              name="compass-outline"
+              size={19}
+              color={Brand.primary}
+            />
+            <Text style={styles.exploreButtonText}>
+              Seguir explorando servicios
+            </Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.header}>
@@ -181,12 +306,12 @@ export default function MyServicesScreen() {
       </View>
 
       <FlatList
-        data={loading ? [] : items}
+        data={items}
         keyExtractor={(item) => item.id}
         renderItem={renderService}
         contentContainerStyle={[
           styles.list,
-          !loading && items.length === 0 && styles.emptyList,
+          items.length === 0 && styles.emptyList,
         ]}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
@@ -197,7 +322,7 @@ export default function MyServicesScreen() {
               Administrá tus publicaciones y mantené actualizada tu oferta.
             </Text>
 
-            {!loading && items.length > 0 && (
+            {items.length > 0 && (
               <View style={styles.summaryCard}>
                 <View style={styles.summaryIcon}>
                   <Ionicons
@@ -223,61 +348,52 @@ export default function MyServicesScreen() {
               </View>
             )}
 
-            {!loading && items.length > 0 && (
+            {items.length > 0 && (
               <Text style={styles.sectionTitle}>Tus publicaciones</Text>
             )}
           </View>
         }
         ListEmptyComponent={
-          loading ? (
-            <View style={styles.center}>
-              <ActivityIndicator size="large" color={Brand.primary} />
-              <Text style={styles.loadingText}>
-                Cargando tus publicaciones...
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.emptyContainer}>
-              <View style={styles.emptyDecoration}>
-                <View style={styles.emptyIcon}>
-                  <Ionicons
-                    name="briefcase-outline"
-                    size={38}
-                    color={Brand.primary}
-                  />
-                </View>
-
-                <View style={styles.emptyPlus}>
-                  <Ionicons name="add" size={19} color={Brand.white} />
-                </View>
+          <View style={styles.emptyContainer}>
+            <View style={styles.emptyDecoration}>
+              <View style={styles.emptyIcon}>
+                <Ionicons
+                  name="briefcase-outline"
+                  size={38}
+                  color={Brand.primary}
+                />
               </View>
 
-              <Text style={styles.emptyTitle}>
-                Tu próximo servicio empieza acá
-              </Text>
-
-              <Text style={styles.emptyDescription}>
-                Todavía no publicaste servicios. Compartí lo que sabés hacer y
-                conectá con personas de Formosa que necesitan tu trabajo.
-              </Text>
-
-              <Pressable
-                style={({ pressed }) => [
-                  styles.publishButton,
-                  pressed && styles.pressed,
-                ]}
-                onPress={() => router.push('/publish')}
-              >
-                <Ionicons name="add" size={20} color={Brand.white} />
-                <Text style={styles.publishButtonText}>
-                  Publicar un servicio
-                </Text>
-              </Pressable>
+              <View style={styles.emptyPlus}>
+                <Ionicons name="add" size={19} color={Brand.white} />
+              </View>
             </View>
-          )
+
+            <Text style={styles.emptyTitle}>
+              Tu próximo servicio empieza acá
+            </Text>
+
+            <Text style={styles.emptyDescription}>
+              Todavía no publicaste servicios. Compartí lo que sabés hacer y
+              conectá con personas de Formosa que necesitan tu trabajo.
+            </Text>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.publishButton,
+                pressed && styles.pressed,
+              ]}
+              onPress={() => router.push('/publish')}
+            >
+              <Ionicons name="add" size={20} color={Brand.white} />
+              <Text style={styles.publishButtonText}>
+                Publicar un servicio
+              </Text>
+            </Pressable>
+          </View>
         }
         ListFooterComponent={
-          !loading && items.length > 0 ? (
+          items.length > 0 ? (
             <Pressable
               style={({ pressed }) => [
                 styles.addButton,
@@ -623,6 +739,81 @@ const styles = StyleSheet.create({
     color: Brand.primary,
     fontSize: 12,
     fontWeight: '900',
+  },
+  accessContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 30,
+    paddingBottom: 45,
+  },
+  accessIcon: {
+    width: 94,
+    height: 94,
+    borderRadius: 30,
+    backgroundColor: C.backgroundSelected,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 25,
+  },
+  accessTitle: {
+    fontSize: 22,
+    lineHeight: 29,
+    fontWeight: '900',
+    color: Brand.navy,
+    textAlign: 'center',
+  },
+  accessDescription: {
+    fontSize: 13,
+    lineHeight: 21,
+    color: C.textSecondary,
+    textAlign: 'center',
+    marginTop: 12,
+    marginBottom: 25,
+  },
+  accessPrimaryButton: {
+    width: '100%',
+    minHeight: 53,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+    backgroundColor: Brand.primary,
+    borderRadius: Radius.medium,
+  },
+  accessPrimaryText: {
+    color: Brand.white,
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  accessSecondaryButton: {
+    width: '100%',
+    minHeight: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 10,
+    borderRadius: Radius.medium,
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: C.backgroundElement,
+  },
+  accessSecondaryText: {
+    color: Brand.primary,
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  exploreButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 24,
+    padding: 12,
+  },
+  exploreButtonText: {
+    color: Brand.primary,
+    fontSize: 12,
+    fontWeight: '800',
   },
   pressed: {
     opacity: 0.75,

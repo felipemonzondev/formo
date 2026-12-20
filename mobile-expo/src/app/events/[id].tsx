@@ -1,5 +1,10 @@
 ﻿
-import React, { useCallback, useEffect, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -37,7 +42,13 @@ const COLORS = {
   danger: '#D94B4B',
 };
 
+function isValidDate(value: string): boolean {
+  return Number.isFinite(new Date(value).getTime());
+}
+
 function formatDate(value: string): string {
+  if (!isValidDate(value)) return 'Fecha no disponible';
+
   return new Date(value).toLocaleDateString('es-AR', {
     weekday: 'long',
     day: 'numeric',
@@ -47,6 +58,8 @@ function formatDate(value: string): string {
 }
 
 function formatTime(value: string): string {
+  if (!isValidDate(value)) return '--:--';
+
   return new Date(value).toLocaleTimeString('es-AR', {
     hour: '2-digit',
     minute: '2-digit',
@@ -64,10 +77,16 @@ function formatPrice(event: FormoEvent): string {
 }
 
 export default function EventDetailScreen() {
-  const params = useLocalSearchParams<{ id: string }>();
-  const eventId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const eventId = (
+    Array.isArray(params.id) ? params.id[0] : params.id
+  )?.trim();
 
-  const { user, isGuest } = useAuth();
+  const {
+    user,
+    isGuest,
+    loading: authLoading,
+  } = useAuth();
 
   const [event, setEvent] = useState<FormoEvent | null>(null);
   const [registered, setRegistered] = useState(false);
@@ -75,49 +94,93 @@ export default function EventDetailScreen() {
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
 
-  const loadEvent = useCallback(async () => {
-    if (!eventId) {
-      setError('No encontramos el evento solicitado.');
-      setLoading(false);
-      return;
-    }
+  const requestIdRef = useRef(0);
+  const processingRef = useRef(false);
 
-    setError('');
+  const loadEvent = useCallback(
+    async (showLoader = false): Promise<boolean> => {
+      if (authLoading) return false;
 
-    try {
-      const result = await getEvent(eventId);
+      const currentRequest = ++requestIdRef.current;
 
-      if (!result) {
+      if (showLoader) {
+        setLoading(true);
+      }
+
+      setError('');
+
+      if (!eventId) {
         setEvent(null);
-        setError('Este evento no existe o ya no está disponible.');
-        return;
-      }
-
-      setEvent(result);
-
-      if (user?.id && !isGuest) {
-        const isRegistered = await isRegisteredForEvent(eventId);
-        setRegistered(isRegistered);
-      } else {
         setRegistered(false);
+        setError('No encontramos el evento solicitado.');
+        setLoading(false);
+        return false;
       }
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'No pudimos cargar el evento.',
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [eventId, user?.id, isGuest]);
+
+      try {
+        const result = await getEvent(eventId);
+
+        if (currentRequest !== requestIdRef.current) {
+          return false;
+        }
+
+        if (!result) {
+          setEvent(null);
+          setRegistered(false);
+          setError('Este evento no existe o ya no está disponible.');
+          return false;
+        }
+
+        setEvent(result);
+
+        if (user?.id && !isGuest) {
+          const registration = await isRegisteredForEvent(eventId);
+
+          if (currentRequest !== requestIdRef.current) {
+            return false;
+          }
+
+          setRegistered(registration);
+        } else {
+          setRegistered(false);
+        }
+
+        return true;
+      } catch (err) {
+        if (currentRequest !== requestIdRef.current) {
+          return false;
+        }
+
+        setEvent(null);
+        setRegistered(false);
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'No pudimos cargar el evento.',
+        );
+
+        return false;
+      } finally {
+        if (currentRequest === requestIdRef.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [eventId, user?.id, isGuest, authLoading],
+  );
 
   useEffect(() => {
-    loadEvent();
-  }, [loadEvent]);
+    if (authLoading) return;
+
+    void loadEvent(true);
+
+    return () => {
+      requestIdRef.current += 1;
+    };
+  }, [authLoading, loadEvent]);
 
   const isOrganizer = Boolean(
-    event && user?.id === event.organizerId,
+    event && user?.id === event.organizerId && !isGuest,
   );
 
   const availablePlaces =
@@ -128,18 +191,35 @@ export default function EventDetailScreen() {
   const isFull =
     availablePlaces !== null && availablePlaces <= 0;
 
+  const hasValidSchedule = Boolean(
+    event &&
+      isValidDate(event.startsAt) &&
+      isValidDate(event.endsAt) &&
+      new Date(event.endsAt).getTime() >
+        new Date(event.startsAt).getTime(),
+  );
+
   const hasStarted = event
-    ? new Date(event.startsAt).getTime() <= Date.now()
+    ? !isValidDate(event.startsAt) ||
+      new Date(event.startsAt).getTime() <= Date.now()
     : false;
 
   const canRegister =
     Boolean(event) &&
     event?.status === 'published' &&
+    hasValidSchedule &&
     !hasStarted &&
     !isOrganizer &&
     !isFull;
 
+  const setProcessingState = (value: boolean) => {
+    processingRef.current = value;
+    setProcessing(value);
+  };
+
   const handleRegister = () => {
+    if (processingRef.current || !eventId || !event) return;
+
     if (isGuest || !user) {
       Alert.alert(
         'Iniciá sesión',
@@ -157,25 +237,32 @@ export default function EventDetailScreen() {
 
     Alert.alert(
       'Confirmar inscripción',
-      `¿Querés inscribirte a "${event?.title}"?`,
+      `¿Querés inscribirte a "${event.title}"?`,
       [
         { text: 'Cancelar', style: 'cancel' },
         {
           text: 'Inscribirme',
           onPress: async () => {
-            if (!eventId) return;
+            if (processingRef.current) return;
 
-            setProcessing(true);
+            setProcessingState(true);
 
             try {
               await registerForEvent(eventId);
 
-              await loadEvent();
+              const refreshed = await loadEvent(false);
 
-              Alert.alert(
-                'Inscripción registrada',
-                'Ya estás inscripto en este evento.',
-              );
+              if (refreshed) {
+                Alert.alert(
+                  'Inscripción registrada',
+                  'Ya estás inscripto en este evento.',
+                );
+              } else {
+                Alert.alert(
+                  'Inscripción procesada',
+                  'La operación se completó, pero no pudimos actualizar los datos del evento. Volvé a cargar la pantalla.',
+                );
+              }
             } catch (err) {
               Alert.alert(
                 'No se pudo completar',
@@ -184,7 +271,7 @@ export default function EventDetailScreen() {
                   : 'Ocurrió un error al inscribirte.',
               );
             } finally {
-              setProcessing(false);
+              setProcessingState(false);
             }
           },
         },
@@ -193,6 +280,8 @@ export default function EventDetailScreen() {
   };
 
   const handleCancelRegistration = () => {
+    if (processingRef.current || !eventId) return;
+
     Alert.alert(
       'Cancelar inscripción',
       '¿Querés cancelar tu participación en este evento?',
@@ -202,19 +291,26 @@ export default function EventDetailScreen() {
           text: 'Cancelar inscripción',
           style: 'destructive',
           onPress: async () => {
-            if (!eventId) return;
+            if (processingRef.current) return;
 
-            setProcessing(true);
+            setProcessingState(true);
 
             try {
               await cancelEventRegistration(eventId);
 
-              await loadEvent();
+              const refreshed = await loadEvent(false);
 
-              Alert.alert(
-                'Inscripción cancelada',
-                'Tu inscripción fue cancelada.',
-              );
+              if (refreshed) {
+                Alert.alert(
+                  'Inscripción cancelada',
+                  'Tu inscripción fue cancelada.',
+                );
+              } else {
+                Alert.alert(
+                  'Cancelación procesada',
+                  'La operación se completó, pero no pudimos actualizar los datos del evento. Volvé a cargar la pantalla.',
+                );
+              }
             } catch (err) {
               Alert.alert(
                 'No se pudo cancelar',
@@ -223,7 +319,7 @@ export default function EventDetailScreen() {
                   : 'Ocurrió un error al cancelar.',
               );
             } finally {
-              setProcessing(false);
+              setProcessingState(false);
             }
           },
         },
@@ -231,7 +327,7 @@ export default function EventDetailScreen() {
     );
   };
 
-  if (loading) {
+  if (authLoading || loading) {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color={COLORS.primary} />
@@ -249,12 +345,22 @@ export default function EventDetailScreen() {
           color={COLORS.muted}
         />
         <Text style={styles.errorTitle}>Evento no disponible</Text>
-        <Text style={styles.errorText}>{error}</Text>
+        <Text style={styles.errorText}>
+          {error || 'No pudimos encontrar este evento.'}
+        </Text>
+
         <TouchableOpacity
           style={styles.primaryButton}
           onPress={() => router.back()}
         >
           <Text style={styles.primaryButtonText}>Volver</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.retryButton}
+          onPress={() => void loadEvent(true)}
+        >
+          <Text style={styles.retryButtonText}>Reintentar</Text>
         </TouchableOpacity>
       </View>
     );
@@ -353,7 +459,9 @@ export default function EventDetailScreen() {
 
           <View style={styles.divider} />
 
-          <Text style={styles.sectionTitle}>Información del evento</Text>
+          <Text style={styles.sectionTitle}>
+            Información del evento
+          </Text>
 
           <InfoRow
             icon="calendar-outline"
@@ -413,10 +521,16 @@ export default function EventDetailScreen() {
                   style={[
                     styles.progressFill,
                     {
-                      width: `${Math.min(
-                        100,
-                        (event.participantCount / event.capacity) * 100,
-                      )}%`,
+                      width: `${
+                        event.capacity > 0
+                          ? Math.min(
+                              100,
+                              (event.participantCount /
+                                event.capacity) *
+                                100,
+                            )
+                          : 0
+                      }%`,
                     },
                   ]}
                 />
@@ -538,11 +652,13 @@ export default function EventDetailScreen() {
             <Text style={styles.unavailableText}>
               {event.status !== 'published'
                 ? 'Inscripciones no disponibles'
-                : hasStarted
-                  ? 'El evento ya comenzó'
-                  : isFull
-                    ? 'Cupos completos'
-                    : 'Inscripción no disponible'}
+                : !hasValidSchedule
+                  ? 'Fechas del evento no válidas'
+                  : hasStarted
+                    ? 'El evento ya comenzó'
+                    : isFull
+                      ? 'Cupos completos'
+                      : 'Inscripción no disponible'}
             </Text>
           </View>
         )}
@@ -883,5 +999,14 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 20,
     marginTop: 8,
+  },
+  retryButton: {
+    paddingVertical: 14,
+    paddingHorizontal: 24,
+  },
+  retryButtonText: {
+    color: COLORS.primary,
+    fontSize: 14,
+    fontWeight: '700',
   },
 });

@@ -1,5 +1,5 @@
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { Stack, router } from 'expo-router';
 
+import { useAuth } from '@/contexts/auth-context';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { createEvent, type EventInput } from '@/data/events-store';
 
@@ -59,8 +60,21 @@ function parseLocalDate(value: string): string | null {
   return date.toISOString();
 }
 
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 export default function CreateEventScreen() {
+  const { user, isGuest, loading: authLoading } = useAuth();
+
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('General');
@@ -73,6 +87,8 @@ export default function CreateEventScreen() {
   const [capacity, setCapacity] = useState('');
   const [price, setPrice] = useState('0');
   const [currency, setCurrency] = useState<'ARS' | 'USD'>('ARS');
+
+  const isAuthenticated = Boolean(user?.id && !isGuest);
 
   function field(
     label: string,
@@ -98,12 +114,82 @@ export default function CreateEventScreen() {
           autoCapitalize={options?.autoCapitalize || 'sentences'}
           textAlignVertical={options?.multiline ? 'top' : 'center'}
           style={[styles.input, options?.multiline && styles.multiline]}
+          editable={!saving}
         />
       </View>
     );
   }
 
-  function buildInput(status: 'draft' | 'published'): EventInput | null {
+  function buildInput(
+    status: 'draft' | 'published',
+  ): EventInput | null {
+    const normalizedTitle = title.trim();
+    const normalizedDescription = description.trim();
+    const normalizedCategory = category.trim();
+    const normalizedLocation = locationName.trim();
+    const normalizedAddress = address.trim();
+    const normalizedCity = city.trim();
+    const normalizedCover = coverUrl.trim();
+
+    if (
+      normalizedTitle.length < 3 ||
+      normalizedTitle.length > 120
+    ) {
+      Alert.alert(
+        'Título incorrecto',
+        'El título debe tener entre 3 y 120 caracteres.',
+      );
+      return null;
+    }
+
+    if (normalizedDescription.length > 3000) {
+      Alert.alert(
+        'Descripción demasiado larga',
+        'La descripción no puede superar los 3000 caracteres.',
+      );
+      return null;
+    }
+
+    if (!normalizedCategory || normalizedCategory.length > 60) {
+      Alert.alert('Categoría incorrecta', 'Seleccioná una categoría válida.');
+      return null;
+    }
+
+    if (
+      !normalizedLocation ||
+      normalizedLocation.length > 150
+    ) {
+      Alert.alert(
+        'Lugar incorrecto',
+        'Ingresá un lugar de hasta 150 caracteres.',
+      );
+      return null;
+    }
+
+    if (!normalizedCity || normalizedCity.length > 100) {
+      Alert.alert(
+        'Ciudad incorrecta',
+        'Ingresá una ciudad de hasta 100 caracteres.',
+      );
+      return null;
+    }
+
+    if (normalizedAddress.length > 200) {
+      Alert.alert(
+        'Dirección demasiado larga',
+        'La dirección no puede superar los 200 caracteres.',
+      );
+      return null;
+    }
+
+    if (normalizedCover && !isValidHttpUrl(normalizedCover)) {
+      Alert.alert(
+        'Imagen incorrecta',
+        'Ingresá una URL válida que comience con http:// o https://.',
+      );
+      return null;
+    }
+
     const start = parseLocalDate(startsAt);
     const end = parseLocalDate(endsAt);
 
@@ -115,10 +201,36 @@ export default function CreateEventScreen() {
       return null;
     }
 
-    const parsedPrice = Number(price.replace(',', '.'));
-    const parsedCapacity = capacity.trim() ? Number(capacity) : null;
+    if (new Date(end).getTime() <= new Date(start).getTime()) {
+      Alert.alert(
+        'Horario incorrecto',
+        'La finalización debe ser posterior al inicio.',
+      );
+      return null;
+    }
 
-    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+    if (
+      status === 'published' &&
+      new Date(start).getTime() <= Date.now()
+    ) {
+      Alert.alert(
+        'Fecha de publicación incorrecta',
+        'Para publicar un evento, la fecha de inicio debe ser futura. Si el evento ya comenzó, podés guardarlo como borrador.',
+      );
+      return null;
+    }
+
+    const normalizedPrice = price.trim().replace(',', '.');
+    const parsedPrice = Number(normalizedPrice);
+    const parsedCapacity = capacity.trim()
+      ? Number(capacity.trim())
+      : null;
+
+    if (
+      !normalizedPrice ||
+      !Number.isFinite(parsedPrice) ||
+      parsedPrice < 0
+    ) {
       Alert.alert('Precio incorrecto', 'Ingresá un precio válido.');
       return null;
     }
@@ -135,13 +247,13 @@ export default function CreateEventScreen() {
     }
 
     return {
-      title,
-      description,
-      category,
-      coverUrl: coverUrl.trim() || null,
-      locationName,
-      address,
-      city,
+      title: normalizedTitle,
+      description: normalizedDescription,
+      category: normalizedCategory,
+      coverUrl: normalizedCover || null,
+      locationName: normalizedLocation,
+      address: normalizedAddress,
+      city: normalizedCity,
       startsAt: start,
       endsAt: end,
       capacity: parsedCapacity,
@@ -152,11 +264,34 @@ export default function CreateEventScreen() {
   }
 
   async function handleSave(status: 'draft' | 'published') {
+    if (authLoading || savingRef.current) return;
+
+    if (!isAuthenticated) {
+      Alert.alert(
+        'Iniciá sesión',
+        'Necesitás una cuenta para organizar y publicar eventos.',
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          {
+            text: 'Iniciar sesión',
+            onPress: () => router.push('/login'),
+          },
+          {
+            text: 'Crear cuenta',
+            onPress: () => router.push('/register'),
+          },
+        ],
+      );
+      return;
+    }
+
     const input = buildInput(status);
     if (!input) return;
 
+    savingRef.current = true;
+    setSaving(true);
+
     try {
-      setSaving(true);
       const event = await createEvent(input);
 
       Alert.alert(
@@ -183,8 +318,42 @@ export default function CreateEventScreen() {
           : 'Ocurrió un error al crear el evento.',
       );
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
+  }
+
+  if (authLoading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={C.primary} />
+        <Text style={styles.loadingText}>Verificando tu cuenta...</Text>
+      </View>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <View style={styles.center}>
+        <Stack.Screen options={{ title: 'Crear evento' }} />
+        <Text style={styles.title}>Necesitás una cuenta</Text>
+        <Text style={styles.subtitle}>
+          Iniciá sesión o creá una cuenta para organizar eventos en FORMO.
+        </Text>
+        <TouchableOpacity
+          style={styles.primaryButton}
+          onPress={() => router.push('/register')}
+        >
+          <Text style={styles.primaryButtonText}>Crear cuenta</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.secondaryButton}
+          onPress={() => router.push('/login')}
+        >
+          <Text style={styles.secondaryButtonText}>Iniciar sesión</Text>
+        </TouchableOpacity>
+      </View>
+    );
   }
 
   return (
@@ -204,7 +373,13 @@ export default function CreateEventScreen() {
         </Text>
 
         {field('Título *', title, setTitle, 'Ej. Feria de emprendedores')}
-        {field('Descripción', description, setDescription, 'Contá de qué se trata el evento.', { multiline: true })}
+        {field(
+          'Descripción',
+          description,
+          setDescription,
+          'Contá de qué se trata el evento.',
+          { multiline: true },
+        )}
 
         <View style={styles.field}>
           <Text style={styles.label}>Categoría</Text>
@@ -212,10 +387,19 @@ export default function CreateEventScreen() {
             {CATEGORIES.map((item) => (
               <TouchableOpacity
                 key={item}
+                disabled={saving}
                 onPress={() => setCategory(item)}
-                style={[styles.chip, category === item && styles.chipActive]}
+                style={[
+                  styles.chip,
+                  category === item && styles.chipActive,
+                ]}
               >
-                <Text style={[styles.chipText, category === item && styles.chipTextActive]}>
+                <Text
+                  style={[
+                    styles.chipText,
+                    category === item && styles.chipTextActive,
+                  ]}
+                >
                   {item}
                 </Text>
               </TouchableOpacity>
@@ -223,7 +407,13 @@ export default function CreateEventScreen() {
           </View>
         </View>
 
-        {field('URL de imagen de portada', coverUrl, setCoverUrl, 'https://... ', { keyboardType: 'url', autoCapitalize: 'none' })}
+        {field(
+          'URL de imagen de portada',
+          coverUrl,
+          setCoverUrl,
+          'https://...',
+          { keyboardType: 'url', autoCapitalize: 'none' },
+        )}
         {field('Lugar *', locationName, setLocationName, 'Ej. Paseo Costanero')}
         {field('Dirección', address, setAddress, 'Calle y número')}
         {field('Ciudad *', city, setCity, 'Formosa')}
@@ -236,7 +426,13 @@ export default function CreateEventScreen() {
         {field('Finalización *', endsAt, setEndsAt, '2026-12-25 22:00')}
 
         <Text style={styles.sectionTitle}>Inscripción y precio</Text>
-        {field('Capacidad máxima', capacity, setCapacity, 'Dejar vacío si no hay límite', { keyboardType: 'numeric' })}
+        {field(
+          'Capacidad máxima',
+          capacity,
+          setCapacity,
+          'Dejar vacío si no hay límite',
+          { keyboardType: 'numeric' },
+        )}
         {field('Precio', price, setPrice, '0', { keyboardType: 'numeric' })}
 
         <View style={styles.field}>
@@ -245,10 +441,19 @@ export default function CreateEventScreen() {
             {(['ARS', 'USD'] as const).map((item) => (
               <TouchableOpacity
                 key={item}
+                disabled={saving}
                 onPress={() => setCurrency(item)}
-                style={[styles.chip, currency === item && styles.chipActive]}
+                style={[
+                  styles.chip,
+                  currency === item && styles.chipActive,
+                ]}
               >
-                <Text style={[styles.chipText, currency === item && styles.chipTextActive]}>
+                <Text
+                  style={[
+                    styles.chipText,
+                    currency === item && styles.chipTextActive,
+                  ]}
+                >
                   {item}
                 </Text>
               </TouchableOpacity>
@@ -287,6 +492,17 @@ export default function CreateEventScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.background },
+  center: {
+    flex: 1,
+    backgroundColor: C.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 28,
+  },
+  loadingText: {
+    color: C.textSecondary,
+    marginTop: 12,
+  },
   content: { padding: Spacing.four, paddingBottom: 48 },
   title: {
     fontSize: 25,
@@ -298,6 +514,7 @@ const styles = StyleSheet.create({
     color: C.textSecondary,
     lineHeight: 21,
     marginBottom: 24,
+    textAlign: 'center',
   },
   field: { marginBottom: 18 },
   label: {
@@ -352,6 +569,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 12,
+    paddingHorizontal: 18,
   },
   primaryButtonText: {
     color: '#FFFFFF',
@@ -366,6 +584,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 10,
+    paddingHorizontal: 18,
   },
   secondaryButtonText: { color: C.primary, fontWeight: '700' },
   disabled: { opacity: 0.65 },

@@ -26,11 +26,15 @@ const C = Colors.light;
 function formatPrice(price: number | null, currency: string) {
   if (price === null) return 'Consultar precio';
 
-  return new Intl.NumberFormat('es-AR', {
-    style: 'currency',
-    currency: currency || 'ARS',
-    maximumFractionDigits: 0,
-  }).format(price);
+  try {
+    return new Intl.NumberFormat('es-AR', {
+      style: 'currency',
+      currency: currency || 'ARS',
+      maximumFractionDigits: 0,
+    }).format(price);
+  } catch {
+    return `${currency || 'ARS'} ${price.toLocaleString('es-AR')}`;
+  }
 }
 
 function MarketPostCard({ item }: { item: MarketPost }) {
@@ -56,6 +60,8 @@ function MarketPostCard({ item }: { item: MarketPost }) {
         pressed && styles.pressed,
       ]}
       onPress={() => router.push(`/market/${item.id}`)}
+      accessibilityRole="button"
+      accessibilityLabel={`${typeLabel}: ${item.title}`}
     >
       {firstImage?.url ? (
         <Image
@@ -90,7 +96,8 @@ function MarketPostCard({ item }: { item: MarketPost }) {
 }
 
 export default function PublicBusinessProfileScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const id = Array.isArray(params.id) ? params.id[0] : params.id;
 
   const [business, setBusiness] = useState<Business | null>(null);
   const [posts, setPosts] = useState<MarketPost[]>([]);
@@ -100,8 +107,10 @@ export default function PublicBusinessProfileScreen() {
   const [postsError, setPostsError] = useState('');
 
   const load = useCallback(async (refresh = false) => {
-    if (!id || typeof id !== 'string') {
+    if (!id) {
       setError('No encontramos el comercio solicitado.');
+      setBusiness(null);
+      setPosts([]);
       setLoading(false);
       setRefreshing(false);
       return;
@@ -116,76 +125,11 @@ export default function PublicBusinessProfileScreen() {
     setError('');
     setPostsError('');
 
-    const [businessResult, postsResult] = await Promise.allSettled([
-      getBusinesses(),
-      getMarketPosts({ businessId: id }),
-    ]);
-
-    if (businessResult.status === 'fulfilled') {
-      const selectedBusiness =
-        businessResult.value.find((item) => item.id === id) ?? null;
-
-      setBusiness(selectedBusiness);
-
-      if (!selectedBusiness) {
-        setError('Este comercio no está disponible.');
-      }
-    } else {
-      console.error(
-        'Error al cargar el comercio:',
-        businessResult.reason,
-      );
-
-      setBusiness(null);
-      setError(
-        businessResult.reason instanceof Error
-          ? businessResult.reason.message
-          : 'No se pudo cargar el perfil del comercio.',
-      );
-    }
-
-    if (postsResult.status === 'fulfilled') {
-      setPosts(postsResult.value);
-    } else {
-      console.error(
-        'Error al cargar publicaciones:',
-        postsResult.reason,
-      );
-
-      setPosts([]);
-      setPostsError(
-        postsResult.reason instanceof Error
-          ? postsResult.reason.message
-          : 'No se pudieron cargar las publicaciones.',
-      );
-    }
-
-    setLoading(false);
-    setRefreshing(false);
-  }, [id]);
-
-  useEffect(() => {
-    let mounted = true;
-
-    const loadProfile = async () => {
-      if (!id || typeof id !== 'string') {
-        if (mounted) {
-          setError('No encontramos el comercio solicitado.');
-          setLoading(false);
-        }
-        return;
-      }
-
-      setLoading(true);
-      setError('');
-      setPostsError('');
-
+    try {
       const [businessResult, postsResult] = await Promise.allSettled([
         getBusinesses(),
         getMarketPosts({ businessId: id }),
       ]);
-
-      if (!mounted) return;
 
       if (businessResult.status === 'fulfilled') {
         const selectedBusiness =
@@ -194,14 +138,9 @@ export default function PublicBusinessProfileScreen() {
         setBusiness(selectedBusiness);
 
         if (!selectedBusiness) {
-          setError('Este comercio no está disponible.');
+          setError('Este comercio no está disponible o ya no se encuentra publicado.');
         }
       } else {
-        console.error(
-          'Error al cargar el comercio:',
-          businessResult.reason,
-        );
-
         setBusiness(null);
         setError(
           businessResult.reason instanceof Error
@@ -213,11 +152,6 @@ export default function PublicBusinessProfileScreen() {
       if (postsResult.status === 'fulfilled') {
         setPosts(postsResult.value);
       } else {
-        console.error(
-          'Error al cargar publicaciones:',
-          postsResult.reason,
-        );
-
         setPosts([]);
         setPostsError(
           postsResult.reason instanceof Error
@@ -225,20 +159,38 @@ export default function PublicBusinessProfileScreen() {
             : 'No se pudieron cargar las publicaciones.',
         );
       }
-
+    } catch (loadError) {
+      setError(
+        loadError instanceof Error
+          ? loadError.message
+          : 'Ocurrió un error al cargar el comercio.',
+      );
+    } finally {
       setLoading(false);
-    };
-
-    loadProfile();
-
-    return () => {
-      mounted = false;
-    };
+      setRefreshing(false);
+    }
   }, [id]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const hasContactInfo = Boolean(
+    business?.hours ||
+    business?.address ||
+    business?.city ||
+    business?.phone ||
+    business?.whatsapp ||
+    business?.instagram ||
+    business?.website,
+  );
 
   if (loading) {
     return (
       <View style={styles.center}>
+        <Stack.Screen
+          options={{ title: 'Comercio', headerShown: true }}
+        />
         <ActivityIndicator size="large" color={C.primary} />
         <Text style={styles.loadingText}>Cargando comercio...</Text>
       </View>
@@ -248,20 +200,33 @@ export default function PublicBusinessProfileScreen() {
   if (!business) {
     return (
       <View style={styles.center}>
+        <Stack.Screen
+          options={{ title: 'Comercio', headerShown: true }}
+        />
         <Ionicons
           name="storefront-outline"
           size={42}
           color={C.textSecondary}
         />
-        <Text style={styles.notFoundTitle}>Comercio no disponible</Text>
+        <Text style={styles.notFoundTitle}>
+          Comercio no disponible
+        </Text>
         <Text style={styles.notFoundText}>
           {error || 'No encontramos el comercio solicitado.'}
         </Text>
+
         <Pressable
           style={styles.backButton}
+          onPress={() => void load()}
+        >
+          <Text style={styles.backButtonText}>Reintentar</Text>
+        </Pressable>
+
+        <Pressable
+          style={styles.secondaryBackButton}
           onPress={() => router.back()}
         >
-          <Text style={styles.backButtonText}>Volver</Text>
+          <Text style={styles.secondaryBackButtonText}>Volver</Text>
         </Pressable>
       </View>
     );
@@ -274,7 +239,7 @@ export default function PublicBusinessProfileScreen() {
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
-          onRefresh={() => load(true)}
+          onRefresh={() => void load(true)}
           tintColor={C.primary}
         />
       }
@@ -327,6 +292,7 @@ export default function PublicBusinessProfileScreen() {
         <View style={styles.businessHeading}>
           <Text style={styles.businessName}>{business.name}</Text>
           <Text style={styles.category}>{business.category}</Text>
+
           <View style={styles.locationRow}>
             <Ionicons
               name="location-outline"
@@ -345,12 +311,16 @@ export default function PublicBusinessProfileScreen() {
       {business.description ? (
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Sobre el comercio</Text>
-          <Text style={styles.description}>{business.description}</Text>
+          <Text style={styles.description}>
+            {business.description}
+          </Text>
         </View>
       ) : null}
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Información y contacto</Text>
+        <Text style={styles.sectionTitle}>
+          Información y contacto
+        </Text>
 
         {business.hours ? (
           <View style={styles.infoRow}>
@@ -407,7 +377,9 @@ export default function PublicBusinessProfileScreen() {
             />
             <View style={styles.infoTextContainer}>
               <Text style={styles.infoLabel}>WhatsApp</Text>
-              <Text style={styles.infoValue}>{business.whatsapp}</Text>
+              <Text style={styles.infoValue}>
+                {business.whatsapp}
+              </Text>
             </View>
           </View>
         ) : null}
@@ -421,7 +393,9 @@ export default function PublicBusinessProfileScreen() {
             />
             <View style={styles.infoTextContainer}>
               <Text style={styles.infoLabel}>Instagram</Text>
-              <Text style={styles.infoValue}>{business.instagram}</Text>
+              <Text style={styles.infoValue}>
+                @{business.instagram.replace(/^@+/, '')}
+              </Text>
             </View>
           </View>
         ) : null}
@@ -435,17 +409,14 @@ export default function PublicBusinessProfileScreen() {
             />
             <View style={styles.infoTextContainer}>
               <Text style={styles.infoLabel}>Sitio web</Text>
-              <Text style={styles.infoValue}>{business.website}</Text>
+              <Text style={styles.infoValue}>
+                {business.website}
+              </Text>
             </View>
           </View>
         ) : null}
 
-        {!business.hours &&
-        !business.address &&
-        !business.phone &&
-        !business.whatsapp &&
-        !business.instagram &&
-        !business.website ? (
+        {!hasContactInfo ? (
           <Text style={styles.emptyInfo}>
             Este comercio todavía no agregó información de contacto.
           </Text>
@@ -454,12 +425,13 @@ export default function PublicBusinessProfileScreen() {
 
       <View style={styles.postsSection}>
         <View style={styles.postsHeader}>
-          <View>
+          <View style={styles.postsHeading}>
             <Text style={styles.sectionTitle}>Publicaciones</Text>
             <Text style={styles.postsSubtitle}>
               Productos, promociones y novedades
             </Text>
           </View>
+
           <Text style={styles.postsCount}>{posts.length}</Text>
         </View>
 
@@ -473,10 +445,12 @@ export default function PublicBusinessProfileScreen() {
             <Text style={styles.emptyPostsTitle}>
               No se pudieron cargar las publicaciones
             </Text>
-            <Text style={styles.emptyPostsText}>{postsError}</Text>
+            <Text style={styles.emptyPostsText}>
+              {postsError}
+            </Text>
             <Pressable
               style={styles.backButton}
-              onPress={() => load(true)}
+              onPress={() => void load(true)}
             >
               <Text style={styles.backButtonText}>Reintentar</Text>
             </Pressable>
@@ -650,6 +624,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 14,
   },
+  postsHeading: {
+    flex: 1,
+  },
   postsSubtitle: {
     color: C.textSecondary,
     fontSize: 12,
@@ -732,6 +709,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '800',
     marginTop: 12,
+    textAlign: 'center',
   },
   emptyPostsText: {
     color: C.textSecondary,
@@ -745,6 +723,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '800',
     marginTop: 14,
+    textAlign: 'center',
   },
   notFoundText: {
     color: C.textSecondary,
@@ -763,6 +742,15 @@ const styles = StyleSheet.create({
   backButtonText: {
     color: '#FFFFFF',
     fontWeight: '800',
+  },
+  secondaryBackButton: {
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    marginTop: 8,
+  },
+  secondaryBackButtonText: {
+    color: C.primary,
+    fontWeight: '700',
   },
   pressed: {
     opacity: 0.8,

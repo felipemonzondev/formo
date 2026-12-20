@@ -27,6 +27,7 @@ import {
 } from '@/data/market-store';
 
 const C = Colors.light;
+const MAX_MEDIA_PER_POST = 10;
 
 type ExistingMediaEntry = {
   key: string;
@@ -127,6 +128,16 @@ export default function EditMarketPostScreen() {
   }, [id]);
 
   async function pickMedia() {
+    const remaining = MAX_MEDIA_PER_POST - mediaEntries.length;
+
+    if (remaining <= 0) {
+      Alert.alert(
+        'Límite alcanzado',
+        'Cada publicación permite como máximo 10 archivos entre fotos y videos.',
+      );
+      return;
+    }
+
     try {
       const permission =
         await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -142,7 +153,7 @@ export default function EditMarketPostScreen() {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images', 'videos'],
         allowsMultipleSelection: true,
-        selectionLimit: 0,
+        selectionLimit: remaining,
         quality: 0.85,
       });
 
@@ -155,6 +166,14 @@ export default function EditMarketPostScreen() {
         fileName: asset.fileName,
         fileSize: asset.fileSize,
       }));
+
+      if (mediaEntries.length + selected.length > MAX_MEDIA_PER_POST) {
+        Alert.alert(
+          'Demasiados archivos',
+          'Cada publicación permite como máximo 10 archivos entre fotos y videos.',
+        );
+        return;
+      }
 
       setMediaEntries((current) => [
         ...current,
@@ -380,7 +399,7 @@ export default function EditMarketPostScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.label}>Fotos y videos</Text>
             <Text style={styles.helper}>
-              Podés agregar, quitar y reordenar los archivos.
+              Podés agregar, quitar y reordenar. Máximo 10 archivos. Te quedan {MAX_MEDIA_PER_POST - mediaEntries.length} disponibles.
             </Text>
           </View>
 
@@ -646,3 +665,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
+

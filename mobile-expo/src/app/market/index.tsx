@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react';
+
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -39,17 +40,54 @@ const FILTERS: { label: string; value: MarketPostType | 'all' }[] = [
   { label: 'Novedades', value: 'news' },
 ];
 
-function formatPrice(price: number | null, currency: string) {
-  if (price === null) return 'Consultar precio';
-
-  return new Intl.NumberFormat('es-AR', {
-    style: 'currency',
-    currency: currency || 'ARS',
-    maximumFractionDigits: 0,
-  }).format(price);
+function normalizeSearch(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('es-AR')
+    .trim();
 }
 
-function postTypeLabel(type: MarketPostType) {
+function matchesSearch(post: MarketPost, search: string): boolean {
+  if (!search) return true;
+
+  const business = post.business;
+
+  const searchableFields = [
+    post.title,
+    post.description,
+    post.post_type,
+    business?.name,
+    business?.category,
+    business?.city,
+    business?.address,
+  ];
+
+  const searchableText = normalizeSearch(
+    searchableFields.filter(Boolean).join(' '),
+  );
+
+  return searchableText.includes(search);
+}
+
+function formatPrice(price: number | null, currency: string): string {
+  if (price === null) return 'Consultar precio';
+
+  try {
+    return new Intl.NumberFormat('es-AR', {
+      style: 'currency',
+      currency: currency || 'ARS',
+      maximumFractionDigits: 0,
+    }).format(price);
+  } catch {
+    return new Intl.NumberFormat('es-AR', {
+      style: 'decimal',
+      maximumFractionDigits: 0,
+    }).format(price);
+  }
+}
+
+function postTypeLabel(type: MarketPostType): string {
   if (type === 'product') return 'PRODUCTO';
   if (type === 'promotion') return 'PROMOCIÓN';
   return 'NOVEDAD';
@@ -64,11 +102,16 @@ export default function MarketScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
+  const requestId = useRef(0);
+
   const loadPosts = useCallback(async (refresh = false) => {
+    const currentRequest = ++requestId.current;
+
     if (refresh) {
       setRefreshing(true);
     } else {
       setLoading(true);
+      setPosts([]);
     }
 
     setError('');
@@ -76,24 +119,45 @@ export default function MarketScreen() {
     try {
       const result = await getMarketPosts({
         postType: filter === 'all' ? undefined : filter,
-        search: appliedSearch || undefined,
       });
+
+      if (currentRequest !== requestId.current) return;
 
       setPosts(result);
     } catch (err) {
       console.error('Error al cargar Mercado:', err);
-      setError('No pudimos cargar las publicaciones. Intentá nuevamente.');
+
+      if (currentRequest !== requestId.current) return;
+
+      setPosts([]);
+      setError(
+        'No pudimos cargar las publicaciones. Intentá nuevamente.',
+      );
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (currentRequest === requestId.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [filter, appliedSearch]);
+  }, [filter]);
 
   useFocusEffect(
     useCallback(() => {
       loadPosts();
+
+      return () => {
+        requestId.current += 1;
+      };
     }, [loadPosts]),
   );
+
+  const visiblePosts = useMemo(() => {
+    const normalizedSearch = normalizeSearch(appliedSearch);
+
+    return posts.filter((post) =>
+      matchesSearch(post, normalizedSearch),
+    );
+  }, [posts, appliedSearch]);
 
   const submitSearch = () => {
     setAppliedSearch(search.trim());
@@ -107,8 +171,11 @@ export default function MarketScreen() {
   const renderPost = ({ item }: { item: MarketPost }) => {
     const firstMedia = item.media?.[0];
     const businessName = item.business?.name ?? 'Comercio';
+
     const imageUrl =
-      firstMedia?.media_type === 'image' ? firstMedia.url : null;
+      firstMedia?.media_type === 'image'
+        ? firstMedia.url
+        : null;
 
     return (
       <Pressable
@@ -147,7 +214,11 @@ export default function MarketScreen() {
 
           {(item.media?.length ?? 0) > 1 && (
             <View style={styles.mediaCount}>
-              <Ionicons name="images-outline" size={12} color="#FFFFFF" />
+              <Ionicons
+                name="images-outline"
+                size={12}
+                color="#FFFFFF"
+              />
               <Text style={styles.mediaCountText}>
                 {item.media?.length}
               </Text>
@@ -175,6 +246,7 @@ export default function MarketScreen() {
                 size={13}
                 color={C.secondary}
               />
+
               <Text style={styles.locationText} numberOfLines={1}>
                 {item.business?.city || 'Formosa'}
               </Text>
@@ -191,10 +263,12 @@ export default function MarketScreen() {
     );
   };
 
+  const hasSearch = appliedSearch.length > 0;
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <FlatList
-        data={posts}
+        data={visiblePosts}
         keyExtractor={(item) => item.id}
         renderItem={renderPost}
         numColumns={2}
@@ -222,15 +296,19 @@ export default function MarketScreen() {
                   size={18}
                   color={C.primary}
                 />
-                <Text style={styles.manageButtonText}>Mis comercios</Text>
+                <Text style={styles.manageButtonText}>
+                  Mis comercios
+                </Text>
               </Pressable>
             </View>
 
             <View style={styles.hero}>
               <Text style={styles.eyebrow}>MERCADO LOCAL</Text>
+
               <Text style={styles.title}>
                 Descubrí lo que ofrece Formosa.
               </Text>
+
               <Text style={styles.subtitle}>
                 Productos, promociones y novedades de comercios locales.
               </Text>
@@ -254,7 +332,11 @@ export default function MarketScreen() {
               />
 
               {search.length > 0 && (
-                <Pressable onPress={clearSearch}>
+                <Pressable
+                  onPress={clearSearch}
+                  accessibilityRole="button"
+                  accessibilityLabel="Limpiar búsqueda"
+                >
                   <Ionicons
                     name="close-circle"
                     size={19}
@@ -266,6 +348,8 @@ export default function MarketScreen() {
               <Pressable
                 style={styles.searchButton}
                 onPress={submitSearch}
+                accessibilityRole="button"
+                accessibilityLabel="Buscar"
               >
                 <Ionicons
                   name="arrow-forward"
@@ -285,7 +369,9 @@ export default function MarketScreen() {
                   size={19}
                   color="#FFFFFF"
                 />
-                <Text style={styles.createButtonText}>Publicar</Text>
+                <Text style={styles.createButtonText}>
+                  Publicar
+                </Text>
               </Pressable>
 
               <Pressable
@@ -308,6 +394,7 @@ export default function MarketScreen() {
                 <Text style={styles.sectionTitle}>
                   Explorá el Mercado
                 </Text>
+
                 <Text style={styles.sectionSubtitle}>
                   Encontrá propuestas locales.
                 </Text>
@@ -341,13 +428,26 @@ export default function MarketScreen() {
             </View>
 
             <View style={styles.resultsHeader}>
-              <Text style={styles.resultsTitle}>
-                Publicaciones recientes
-              </Text>
+              <View>
+                <Text style={styles.resultsTitle}>
+                  {hasSearch
+                    ? 'Resultados de búsqueda'
+                    : 'Publicaciones recientes'}
+                </Text>
 
-              {!loading && (
+                {hasSearch && (
+                  <Text style={styles.searchSummary} numberOfLines={1}>
+                    Búsqueda: {appliedSearch}
+                  </Text>
+                )}
+              </View>
+
+              {!loading && !error && (
                 <Text style={styles.resultsCount}>
-                  {posts.length} resultados
+                  {visiblePosts.length}{' '}
+                  {visiblePosts.length === 1
+                    ? 'resultado'
+                    : 'resultados'}
                 </Text>
               )}
             </View>
@@ -356,7 +456,11 @@ export default function MarketScreen() {
         ListEmptyComponent={
           loading ? (
             <View style={styles.stateContainer}>
-              <ActivityIndicator size="large" color={C.primary} />
+              <ActivityIndicator
+                size="large"
+                color={C.primary}
+              />
+
               <Text style={styles.stateText}>
                 Cargando Mercado...
               </Text>
@@ -364,7 +468,13 @@ export default function MarketScreen() {
           ) : (
             <View style={styles.stateContainer}>
               <Ionicons
-                name={error ? 'cloud-offline-outline' : 'storefront-outline'}
+                name={
+                  error
+                    ? 'cloud-offline-outline'
+                    : hasSearch
+                      ? 'search-outline'
+                      : 'storefront-outline'
+                }
                 size={42}
                 color={C.secondary}
               />
@@ -372,12 +482,16 @@ export default function MarketScreen() {
               <Text style={styles.emptyTitle}>
                 {error
                   ? 'No se pudo cargar'
-                  : 'Todavía no hay publicaciones'}
+                  : hasSearch
+                    ? 'No encontramos resultados'
+                    : 'Todavía no hay publicaciones'}
               </Text>
 
               <Text style={styles.stateText}>
                 {error ||
-                  'Cuando los comercios publiquen productos y novedades, aparecerán acá.'}
+                  (hasSearch
+                    ? 'Probá con otro nombre, producto, comercio o rubro.'
+                    : 'Cuando los comercios publiquen productos y novedades, aparecerán acá.')}
               </Text>
 
               {error ? (
@@ -385,7 +499,18 @@ export default function MarketScreen() {
                   style={styles.retryButton}
                   onPress={() => loadPosts()}
                 >
-                  <Text style={styles.retryText}>Reintentar</Text>
+                  <Text style={styles.retryText}>
+                    Reintentar
+                  </Text>
+                </Pressable>
+              ) : hasSearch ? (
+                <Pressable
+                  style={styles.retryButton}
+                  onPress={clearSearch}
+                >
+                  <Text style={styles.retryText}>
+                    Limpiar búsqueda
+                  </Text>
                 </Pressable>
               ) : (
                 <Pressable
@@ -569,11 +694,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 13,
+    gap: 10,
   },
   resultsTitle: {
     color: C.navy,
     fontSize: 15,
     fontWeight: '900',
+  },
+  searchSummary: {
+    color: C.secondary,
+    fontSize: 10,
+    marginTop: 4,
   },
   resultsCount: {
     color: C.secondary,

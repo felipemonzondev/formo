@@ -1,8 +1,7 @@
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -23,6 +22,32 @@ import {
 
 const C = Colors.light;
 
+function normalizeId(value: string | string[] | undefined): string {
+  if (Array.isArray(value)) {
+    return value[0]?.trim() ?? '';
+  }
+
+  return value?.trim() ?? '';
+}
+
+function formatPrice(price: number, currency: string | null): string {
+  const amount = Number(price);
+
+  if (!Number.isFinite(amount)) {
+    return '';
+  }
+
+  try {
+    return new Intl.NumberFormat('es-AR', {
+      style: 'currency',
+      currency: currency || 'ARS',
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${amount.toLocaleString('es-AR')} ${currency || 'ARS'}`;
+  }
+}
+
 function MarketVideo({ uri }: { uri: string }) {
   const player = useVideoPlayer(uri, (instance) => {
     instance.loop = false;
@@ -40,7 +65,9 @@ function MarketVideo({ uri }: { uri: string }) {
 }
 
 function MediaItem({ item }: { item: MarketMedia }) {
-  if (!item.url) return null;
+  if (!item.url) {
+    return null;
+  }
 
   if (item.media_type === 'video') {
     return <MarketVideo uri={item.url} />;
@@ -56,76 +83,87 @@ function MediaItem({ item }: { item: MarketMedia }) {
 }
 
 export default function MarketPostDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const id = normalizeId(params.id);
+
   const [post, setPost] = useState<MarketPost | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
+
+  const loadPost = useCallback(async (active: () => boolean) => {
+    if (!id) {
+      if (active()) {
+        setPost(null);
+        setError('No encontramos el identificador de esta publicación.');
+        setLoading(false);
+      }
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+
+      const result = await getMarketPost(id);
+
+      if (!active()) {
+        return;
+      }
+
+      setPost(result);
+
+      if (!result) {
+        setError(
+          'No encontramos esta publicación. Puede que haya sido eliminada o ya no esté disponible.',
+        );
+      }
+    } catch (loadError) {
+      if (!active()) {
+        return;
+      }
+
+      setPost(null);
+      setError(
+        loadError instanceof Error
+          ? loadError.message
+          : 'No se pudo cargar la publicación.',
+      );
+    } finally {
+      if (active()) {
+        setLoading(false);
+      }
+    }
+  }, [id]);
 
   useEffect(() => {
     let active = true;
 
-    async function load() {
-      try {
-        const result = await getMarketPost(id);
-
-        if (active) {
-          setPost(result);
-        }
-      } catch (error) {
-        Alert.alert(
-          'Error',
-          error instanceof Error
-            ? error.message
-            : 'No se pudo cargar la publicación.',
-        );
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
-
-    if (id) {
-      load();
-    }
+    loadPost(() => active);
 
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [loadPost, retryKey]);
 
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={C.primary} />
-      </View>
-    );
-  }
-
-  if (!post) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.notFound}>
-          No encontramos esta publicación.
-        </Text>
-      </View>
-    );
-  }
-
-  const business = post.business;
+  const business = post?.business;
   const businessName = business?.name ?? 'Comercio';
 
-  const postType =
-    post.post_type === 'product'
+  const postType = post
+    ? post.post_type === 'product'
       ? 'Producto'
       : post.post_type === 'promotion'
         ? 'Promoción'
-        : 'Novedad';
+        : 'Novedad'
+    : '';
+
+  const priceText =
+    post?.price !== null && post?.price !== undefined
+      ? formatPrice(post.price, post.currency)
+      : '';
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.content}
-    >
+    <>
       <Stack.Screen
         options={{
           title: businessName,
@@ -133,145 +171,213 @@ export default function MarketPostDetailScreen() {
         }}
       />
 
-      <View style={styles.mediaContainer}>
-        {post.media?.length ? (
-          post.media.map((item) => (
-            <MediaItem key={item.id} item={item} />
-          ))
-        ) : (
-          <View style={styles.noMedia}>
-            <Text style={styles.noMediaText}>
-              Sin imágenes ni videos
-            </Text>
-          </View>
-        )}
-      </View>
-
-      <View style={styles.details}>
-        <Text style={styles.type}>{postType}</Text>
-
-        <Text style={styles.title}>{post.title}</Text>
-
-        {post.price !== null && (
-          <Text style={styles.price}>
-            {new Intl.NumberFormat('es-AR', {
-              style: 'currency',
-              currency: post.currency || 'ARS',
-              maximumFractionDigits: 0,
-            }).format(post.price)}
+      {loading ? (
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={C.primary} />
+          <Text style={styles.loadingText}>
+            Cargando publicación...
           </Text>
-        )}
-
-        {post.description ? (
-          <Text style={styles.description}>
-            {post.description}
-          </Text>
-        ) : null}
-
-        <View style={styles.divider} />
-
-        <Text style={styles.businessLabel}>
-          Publicado por
-        </Text>
-
-        <Pressable
-          style={({ pressed }) => [
-            styles.businessCard,
-            pressed && styles.pressed,
-          ]}
-          disabled={!business?.id}
-          onPress={() => {
-            if (business?.id) {
-              router.push({
-                pathname: '/business/profile/[id]',
-                params: { id: business.id },
-              });
-            }
-          }}
-        >
-          {business?.logo_url ? (
-            <Image
-              source={{ uri: business.logo_url }}
-              style={styles.businessLogo}
-              resizeMode="cover"
+        </View>
+      ) : error || !post ? (
+        <View style={styles.center}>
+          <View style={styles.errorIcon}>
+            <Ionicons
+              name="alert-circle-outline"
+              size={34}
+              color={C.danger}
             />
-          ) : (
-            <View style={styles.businessLogoPlaceholder}>
-              <Ionicons
-                name="storefront-outline"
-                size={25}
-                color={C.primary}
-              />
-            </View>
-          )}
-
-          <View style={styles.businessInfo}>
-            <Text style={styles.businessName}>
-              {businessName}
-            </Text>
-
-            {business?.category ? (
-              <Text style={styles.businessCategory}>
-                {business.category}
-              </Text>
-            ) : null}
-
-            {business?.city ? (
-              <Text style={styles.businessContact}>
-                {business.city}
-              </Text>
-            ) : null}
           </View>
 
-          {business?.id ? (
-            <View style={styles.profileLink}>
-              <Text style={styles.profileLinkText}>
-                Ver perfil
-              </Text>
+          <Text style={styles.notFoundTitle}>
+            No se pudo mostrar la publicación
+          </Text>
 
+          <Text style={styles.errorText}>
+            {error ?? 'No encontramos esta publicación.'}
+          </Text>
+
+          {id ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.retryButton,
+                pressed && styles.pressed,
+              ]}
+              onPress={() => setRetryKey((current) => current + 1)}
+            >
               <Ionicons
-                name="chevron-forward"
-                size={16}
-                color={C.primary}
+                name="refresh-outline"
+                size={18}
+                color="#FFFFFF"
               />
-            </View>
+              <Text style={styles.retryButtonText}>
+                Reintentar
+              </Text>
+            </Pressable>
           ) : null}
-        </Pressable>
 
-        {business?.address ? (
-          <Text style={styles.businessContact}>
-            Dirección: {business.address}
-          </Text>
-        ) : null}
-
-        {business?.phone ? (
-          <Text style={styles.businessContact}>
-            Teléfono: {business.phone}
-          </Text>
-        ) : null}
-
-        {business?.whatsapp ? (
-          <Text style={styles.businessContact}>
-            WhatsApp: {business.whatsapp}
-          </Text>
-        ) : null}
-
-        {business?.instagram ? (
-          <Text style={styles.businessContact}>
-            Instagram: {business.instagram}
-          </Text>
-        ) : null}
-
-        <Text
-          style={[
-            styles.availability,
-            !post.is_available && styles.unavailable,
-          ]}
+          <Pressable
+            style={({ pressed }) => [
+              styles.backButton,
+              pressed && styles.pressed,
+            ]}
+            onPress={() => router.back()}
+          >
+            <Text style={styles.backButtonText}>
+              Volver
+            </Text>
+          </Pressable>
+        </View>
+      ) : (
+        <ScrollView
+          style={styles.screen}
+          contentContainerStyle={styles.content}
         >
-          {post.is_available ? 'Disponible' : 'No disponible'}
-        </Text>
-      </View>
-    </ScrollView>
+          <View style={styles.mediaContainer}>
+            {post.media?.length ? (
+              post.media.map((item) => (
+                <MediaItem key={item.id} item={item} />
+              ))
+            ) : (
+              <View style={styles.noMedia}>
+                <Ionicons
+                  name="images-outline"
+                  size={34}
+                  color={C.textSecondary}
+                />
+                <Text style={styles.noMediaText}>
+                  Sin imágenes ni videos
+                </Text>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.details}>
+            <Text style={styles.type}>
+              {postType}
+            </Text>
+
+            <Text style={styles.title}>
+              {post.title}
+            </Text>
+
+            {priceText ? (
+              <Text style={styles.price}>
+                {priceText}
+              </Text>
+            ) : null}
+
+            {post.description ? (
+              <Text style={styles.description}>
+                {post.description}
+              </Text>
+            ) : null}
+
+            <View style={styles.divider} />
+
+            <Text style={styles.businessLabel}>
+              Publicado por
+            </Text>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.businessCard,
+                pressed && styles.pressed,
+              ]}
+              disabled={!business?.id}
+              onPress={() => {
+                if (business?.id) {
+                  router.push({
+                    pathname: '/business/profile/[id]',
+                    params: { id: business.id },
+                  });
+                }
+              }}
+            >
+              {business?.logo_url ? (
+                <Image
+                  source={{ uri: business.logo_url }}
+                  style={styles.businessLogo}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View style={styles.businessLogoPlaceholder}>
+                  <Ionicons
+                    name="storefront-outline"
+                    size={25}
+                    color={C.primary}
+                  />
+                </View>
+              )}
+
+              <View style={styles.businessInfo}>
+                <Text style={styles.businessName}>
+                  {businessName}
+                </Text>
+
+                {business?.category ? (
+                  <Text style={styles.businessCategory}>
+                    {business.category}
+                  </Text>
+                ) : null}
+
+                {business?.city ? (
+                  <Text style={styles.businessContact}>
+                    {business.city}
+                  </Text>
+                ) : null}
+              </View>
+
+              {business?.id ? (
+                <View style={styles.profileLink}>
+                  <Text style={styles.profileLinkText}>
+                    Ver perfil
+                  </Text>
+
+                  <Ionicons
+                    name="chevron-forward"
+                    size={16}
+                    color={C.primary}
+                  />
+                </View>
+              ) : null}
+            </Pressable>
+
+            {business?.address ? (
+              <Text style={styles.businessContact}>
+                Dirección: {business.address}
+              </Text>
+            ) : null}
+
+            {business?.phone ? (
+              <Text style={styles.businessContact}>
+                Teléfono: {business.phone}
+              </Text>
+            ) : null}
+
+            {business?.whatsapp ? (
+              <Text style={styles.businessContact}>
+                WhatsApp: {business.whatsapp}
+              </Text>
+            ) : null}
+
+            {business?.instagram ? (
+              <Text style={styles.businessContact}>
+                Instagram: {business.instagram}
+              </Text>
+            ) : null}
+
+            <Text
+              style={[
+                styles.availability,
+                !post.is_available && styles.unavailable,
+              ]}
+            >
+              {post.is_available ? 'Disponible' : 'No disponible'}
+            </Text>
+          </View>
+        </ScrollView>
+      )}
+    </>
   );
 }
 
@@ -285,10 +391,62 @@ const styles = StyleSheet.create({
     backgroundColor: C.background,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
+    padding: 28,
   },
   content: {
     paddingBottom: 40,
+  },
+  loadingText: {
+    color: C.textSecondary,
+    fontSize: 14,
+    marginTop: 12,
+  },
+  errorIcon: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: C.backgroundSelected,
+    marginBottom: 18,
+  },
+  notFoundTitle: {
+    color: C.text,
+    fontSize: 18,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  errorText: {
+    color: C.textSecondary,
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: 'center',
+    marginTop: 10,
+  },
+  retryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: C.primary,
+    paddingHorizontal: 22,
+    paddingVertical: 13,
+    borderRadius: Radius.medium,
+    marginTop: 22,
+  },
+  retryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  backButton: {
+    padding: 12,
+    marginTop: 8,
+  },
+  backButtonText: {
+    color: C.primary,
+    fontSize: 14,
+    fontWeight: '700',
   },
   mediaContainer: {
     gap: 8,
@@ -308,6 +466,7 @@ const styles = StyleSheet.create({
     backgroundColor: C.backgroundSelected,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
   },
   noMediaText: {
     color: C.textSecondary,
@@ -412,11 +571,6 @@ const styles = StyleSheet.create({
   },
   unavailable: {
     color: C.danger,
-  },
-  notFound: {
-    color: C.text,
-    fontSize: 16,
-    fontWeight: '700',
   },
   pressed: {
     opacity: 0.75,

@@ -18,7 +18,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useAuth } from '@/contexts/auth-context';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import {
-  Business,
+  type Business,
   getMyBusinesses,
   setBusinessActive,
 } from '@/data/market-store';
@@ -32,18 +32,25 @@ export default function BusinessManagementScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const canManageBusinesses = isAuthenticated && !isGuest;
 
   const loadBusinesses = useCallback(async (showLoader = true) => {
     if (showLoader) setLoading(true);
+
+    setLoadError(null);
 
     try {
       const result = await getMyBusinesses();
       setBusinesses(result);
     } catch (error) {
       console.error('Error al cargar comercios:', error);
-      Alert.alert(
-        'Error',
-        'No se pudieron cargar tus comercios. Intentá nuevamente.',
+
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : 'No se pudieron cargar tus comercios.',
       );
     } finally {
       setLoading(false);
@@ -53,32 +60,43 @@ export default function BusinessManagementScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      if (!authLoading && isAuthenticated && !isGuest) {
+      if (authLoading) return;
+
+      if (canManageBusinesses) {
         loadBusinesses();
-      } else if (!authLoading) {
+      } else {
+        setBusinesses([]);
+        setLoadError(null);
         setLoading(false);
+        setRefreshing(false);
       }
-    }, [authLoading, isAuthenticated, isGuest, loadBusinesses]),
+    }, [authLoading, canManageBusinesses, loadBusinesses]),
   );
 
-  const handleRefresh = () => {
+  const handleRefresh = useCallback(() => {
+    if (!canManageBusinesses || refreshing) return;
+
     setRefreshing(true);
     loadBusinesses(false);
-  };
+  }, [canManageBusinesses, refreshing, loadBusinesses]);
 
   const handleToggleActive = (business: Business) => {
+    if (updatingId) return;
+
     const nextActive = !business.is_active;
 
     Alert.alert(
       nextActive ? 'Activar comercio' : 'Desactivar comercio',
       nextActive
-        ? 'Tu comercio volverá a estar visible en Mercado.'
-        : 'Tu comercio dejará de aparecer públicamente en Mercado.',
+        ? 'Tu comercio volverá a estar visible públicamente en Mercado.'
+        : 'Tu comercio dejará de aparecer públicamente en Mercado. Sus publicaciones tampoco estarán visibles.',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
           text: nextActive ? 'Activar' : 'Desactivar',
           onPress: async () => {
+            if (updatingId) return;
+
             setUpdatingId(business.id);
 
             try {
@@ -93,9 +111,12 @@ export default function BusinessManagementScreen() {
               );
             } catch (error) {
               console.error('Error al cambiar estado del comercio:', error);
+
               Alert.alert(
-                'Error',
-                'No se pudo actualizar el estado del comercio.',
+                'No se pudo actualizar',
+                error instanceof Error
+                  ? error.message
+                  : 'No se pudo actualizar el estado del comercio.',
               );
             } finally {
               setUpdatingId(null);
@@ -108,6 +129,8 @@ export default function BusinessManagementScreen() {
 
   const renderBusiness = ({ item }: { item: Business }) => {
     const isUpdating = updatingId === item.id;
+    const anotherBusinessIsUpdating =
+      updatingId !== null && updatingId !== item.id;
 
     return (
       <View style={styles.businessCard}>
@@ -224,7 +247,11 @@ export default function BusinessManagementScreen() {
 
         <View style={styles.actions}>
           <Pressable
-            style={styles.secondaryAction}
+            style={[
+              styles.secondaryAction,
+              anotherBusinessIsUpdating && styles.disabled,
+            ]}
+            disabled={anotherBusinessIsUpdating}
             onPress={() =>
               router.push({
                 pathname: '/business/edit/[id]',
@@ -241,7 +268,11 @@ export default function BusinessManagementScreen() {
           </Pressable>
 
           <Pressable
-            style={styles.secondaryAction}
+            style={[
+              styles.secondaryAction,
+              anotherBusinessIsUpdating && styles.disabled,
+            ]}
+            disabled={anotherBusinessIsUpdating}
             onPress={() =>
               router.push({
                 pathname: '/business/[id]/posts',
@@ -263,8 +294,9 @@ export default function BusinessManagementScreen() {
               item.is_active
                 ? styles.deactivateAction
                 : styles.activateAction,
+              anotherBusinessIsUpdating && styles.disabled,
             ]}
-            disabled={isUpdating}
+            disabled={isUpdating || anotherBusinessIsUpdating}
             onPress={() => handleToggleActive(item)}
           >
             {isUpdating ? (
@@ -293,13 +325,14 @@ export default function BusinessManagementScreen() {
     );
   }
 
-  if (!isAuthenticated || isGuest) {
+  if (!canManageBusinesses) {
     return (
       <SafeAreaView style={styles.screen}>
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} style={styles.backButton}>
             <Ionicons name="arrow-back" size={23} color={COLORS.text} />
           </Pressable>
+
           <Text style={styles.headerTitle}>Mis comercios</Text>
           <View style={styles.headerSpacer} />
         </View>
@@ -307,20 +340,42 @@ export default function BusinessManagementScreen() {
         <View style={styles.emptyContainer}>
           <View style={styles.emptyIcon}>
             <Ionicons
-              name="person-circle-outline"
+              name="storefront-outline"
               size={42}
               color={COLORS.primary}
             />
           </View>
-          <Text style={styles.emptyTitle}>Necesitás una cuenta</Text>
-          <Text style={styles.emptyDescription}>
-            Iniciá sesión o registrate para crear y administrar tus comercios.
+
+          <Text style={styles.emptyTitle}>
+            Necesitás una cuenta para administrar
           </Text>
+
+          <Text style={styles.emptyDescription}>
+            Creá una cuenta o iniciá sesión para registrar tu comercio,
+            publicar productos y administrar tu negocio.
+          </Text>
+
           <Pressable
             style={styles.primaryButton}
+            onPress={() => router.push('/register')}
+          >
+            <Text style={styles.primaryButtonText}>Crear cuenta</Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.secondaryButton}
             onPress={() => router.push('/login')}
           >
-            <Text style={styles.primaryButtonText}>Iniciar sesión</Text>
+            <Text style={styles.secondaryButtonText}>Iniciar sesión</Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.exploreButton}
+            onPress={() => router.replace('/')}
+          >
+            <Text style={styles.exploreButtonText}>
+              Seguir explorando FORMO
+            </Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -339,6 +394,7 @@ export default function BusinessManagementScreen() {
         <Pressable
           onPress={() => router.push('/business/create')}
           style={styles.headerAddButton}
+          disabled={updatingId !== null}
         >
           <Ionicons name="add" size={25} color="#FFFFFF" />
         </Pressable>
@@ -362,6 +418,7 @@ export default function BusinessManagementScreen() {
         ListHeaderComponent={
           <View style={styles.intro}>
             <Text style={styles.pageTitle}>Administrá tus comercios</Text>
+
             <Text style={styles.pageDescription}>
               Gestioná la información de tus negocios y sus publicaciones en
               Mercado.
@@ -383,29 +440,62 @@ export default function BusinessManagementScreen() {
           </View>
         }
         ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <View style={styles.emptyIcon}>
-              <Ionicons
-                name="storefront-outline"
-                size={42}
-                color={COLORS.primary}
-              />
+          loadError ? (
+            <View style={styles.emptyContainer}>
+              <View style={styles.emptyIcon}>
+                <Ionicons
+                  name="cloud-offline-outline"
+                  size={42}
+                  color={COLORS.primary}
+                />
+              </View>
+
+              <Text style={styles.emptyTitle}>
+                No pudimos cargar tus comercios
+              </Text>
+
+              <Text style={styles.emptyDescription}>{loadError}</Text>
+
+              <Pressable
+                style={styles.primaryButton}
+                onPress={() => loadBusinesses()}
+              >
+                <Ionicons
+                  name="refresh-outline"
+                  size={19}
+                  color="#FFFFFF"
+                />
+                <Text style={styles.primaryButtonText}>Reintentar</Text>
+              </Pressable>
             </View>
+          ) : (
+            <View style={styles.emptyContainer}>
+              <View style={styles.emptyIcon}>
+                <Ionicons
+                  name="storefront-outline"
+                  size={42}
+                  color={COLORS.primary}
+                />
+              </View>
 
-            <Text style={styles.emptyTitle}>Todavía no tenés comercios</Text>
-            <Text style={styles.emptyDescription}>
-              Creá el perfil de tu negocio para publicar productos, novedades y
-              promociones en Mercado.
-            </Text>
+              <Text style={styles.emptyTitle}>
+                Todavía no tenés comercios
+              </Text>
 
-            <Pressable
-              style={styles.primaryButton}
-              onPress={() => router.push('/business/create')}
-            >
-              <Ionicons name="add" size={20} color="#FFFFFF" />
-              <Text style={styles.primaryButtonText}>Crear mi comercio</Text>
-            </Pressable>
-          </View>
+              <Text style={styles.emptyDescription}>
+                Creá el perfil de tu negocio para publicar productos,
+                novedades y promociones en Mercado.
+              </Text>
+
+              <Pressable
+                style={styles.primaryButton}
+                onPress={() => router.push('/business/create')}
+              >
+                <Ionicons name="add" size={20} color="#FFFFFF" />
+                <Text style={styles.primaryButtonText}>Crear mi comercio</Text>
+              </Pressable>
+            </View>
+          )
         }
       />
     </SafeAreaView>
@@ -696,5 +786,33 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  secondaryButton: {
+    minHeight: 44,
+    minWidth: 190,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    borderRadius: Radius.medium,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    marginTop: 10,
+  },
+  secondaryButtonText: {
+    color: COLORS.primary,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  exploreButton: {
+    padding: 12,
+    marginTop: 8,
+  },
+  exploreButtonText: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  disabled: {
+    opacity: 0.45,
   },
 });

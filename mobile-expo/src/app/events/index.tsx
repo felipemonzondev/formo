@@ -1,5 +1,5 @@
 ﻿
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -46,8 +46,18 @@ const CATEGORIES = [
   'Otros',
 ];
 
+function normalizeText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLocaleLowerCase('es-AR');
+}
+
 function formatEventDate(value: string): string {
   const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return 'Fecha no disponible';
 
   return date.toLocaleDateString('es-AR', {
     weekday: 'short',
@@ -57,7 +67,11 @@ function formatEventDate(value: string): string {
 }
 
 function formatEventTime(value: string): string {
-  return new Date(value).toLocaleTimeString('es-AR', {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return '--:--';
+
+  return date.toLocaleTimeString('es-AR', {
     hour: '2-digit',
     minute: '2-digit',
   });
@@ -188,7 +202,7 @@ function EventCard({
 }
 
 export default function EventsScreen() {
-  const { user, isGuest } = useAuth();
+  const { user, isGuest, loading: authLoading } = useAuth();
 
   const [events, setEvents] = useState<FormoEvent[]>([]);
   const [selectedCategory, setSelectedCategory] = useState('Todos');
@@ -196,51 +210,77 @@ export default function EventsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
+  const requestId = useRef(0);
+
   const canManageEvents = Boolean(user?.id && !isGuest);
 
-  const loadEvents = useCallback(async (showLoader = true) => {
-    if (showLoader) setLoading(true);
+  const loadEvents = useCallback(
+    async (showLoader = true) => {
+      if (authLoading) return;
 
-    setError('');
+      const currentRequest = ++requestId.current;
 
-    try {
-      const result = await getEvents();
-      setEvents(result);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'No pudimos cargar los eventos.',
-      );
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+      if (showLoader) setLoading(true);
 
-  useEffect(() => {
-    loadEvents();
-  }, [loadEvents]);
+      setError('');
+
+      try {
+        const result = await getEvents();
+
+        if (currentRequest !== requestId.current) return;
+
+        setEvents(result);
+      } catch (err) {
+        if (currentRequest !== requestId.current) return;
+
+        setEvents([]);
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'No pudimos cargar los eventos.',
+        );
+      } finally {
+        if (currentRequest === requestId.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [authLoading],
+  );
 
   useFocusEffect(
     useCallback(() => {
-      loadEvents(false);
+      loadEvents();
+
+      return () => {
+        requestId.current += 1;
+      };
     }, [loadEvents]),
   );
 
   const onRefresh = useCallback(() => {
+    if (authLoading || refreshing) return;
+
     setRefreshing(true);
     loadEvents(false);
-  }, [loadEvents]);
+  }, [authLoading, refreshing, loadEvents]);
 
-  const filteredEvents =
-    selectedCategory === 'Todos'
-      ? events
-      : events.filter(
-          (event) =>
-            event.category.toLowerCase() ===
-            selectedCategory.toLowerCase(),
-        );
+  const filteredEvents = events.filter((event) => {
+    if (selectedCategory === 'Todos') return true;
+
+    if (selectedCategory === 'Otros') {
+      const knownCategories = CATEGORIES.filter(
+        (category) => category !== 'Todos' && category !== 'Otros',
+      ).map(normalizeText);
+
+      return !knownCategories.includes(normalizeText(event.category));
+    }
+
+    return (
+      normalizeText(event.category) === normalizeText(selectedCategory)
+    );
+  });
 
   const openEvent = (event: FormoEvent) => {
     router.push({
@@ -284,14 +324,27 @@ export default function EventsScreen() {
             </TouchableOpacity>
           )}
 
-          <TouchableOpacity
-            style={styles.createButton}
-            activeOpacity={0.85}
-            onPress={() => router.push('/events/create' as never)}
-          >
-            <Ionicons name="add" size={22} color={COLORS.white} />
-            <Text style={styles.createButtonText}>Crear</Text>
-          </TouchableOpacity>
+          {!authLoading && canManageEvents && (
+            <TouchableOpacity
+              style={styles.createButton}
+              activeOpacity={0.85}
+              onPress={() => router.push('/events/create' as never)}
+            >
+              <Ionicons name="add" size={22} color={COLORS.white} />
+              <Text style={styles.createButtonText}>Crear</Text>
+            </TouchableOpacity>
+          )}
+
+          {!authLoading && !canManageEvents && (
+            <TouchableOpacity
+              style={styles.createButton}
+              activeOpacity={0.85}
+              onPress={() => router.push('/login' as never)}
+            >
+              <Ionicons name="person-outline" size={17} color={COLORS.white} />
+              <Text style={styles.createButtonText}>Ingresar</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
@@ -338,7 +391,7 @@ export default function EventsScreen() {
         />
       </View>
 
-      {loading ? (
+      {authLoading || loading ? (
         <View style={styles.centerContainer}>
           <ActivityIndicator
             size="large"
