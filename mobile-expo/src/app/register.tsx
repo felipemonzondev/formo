@@ -20,7 +20,7 @@ import type { AccountType } from '@/lib/auth';
 import { Brand, Colors, Radius } from '@/constants/theme';
 
 export default function RegisterScreen() {
-  const { register } = useAuth();
+  const { register, resendRegistrationConfirmation } = useAuth();
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -31,11 +31,13 @@ export default function RegisterScreen() {
     useState<AccountType | null>(null);
 
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState('');
+  const [resendMessage, setResendMessage] = useState('');
   const [success, setSuccess] = useState(false);
 
   async function handleRegister() {
-    if (loading) return;
+    if (loading || resending) return;
 
     const cleanFirstName = firstName.trim();
     const cleanLastName = lastName.trim();
@@ -43,6 +45,7 @@ export default function RegisterScreen() {
     const cleanPhone = phone.trim();
 
     setError('');
+    setResendMessage('');
 
     if (
       !cleanFirstName ||
@@ -87,6 +90,7 @@ export default function RegisterScreen() {
         accountType,
       });
 
+      setEmail(cleanEmail);
       setSuccess(true);
     } catch (err) {
       setError(
@@ -99,8 +103,38 @@ export default function RegisterScreen() {
     }
   }
 
+  async function handleResendConfirmation() {
+    if (resending || loading) return;
+
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!cleanEmail) {
+      setError('No encontramos el correo del registro.');
+      return;
+    }
+
+    setError('');
+    setResendMessage('');
+
+    try {
+      setResending(true);
+      await resendRegistrationConfirmation(cleanEmail);
+      setResendMessage(
+        'Solicitamos un nuevo correo de confirmación. Revisá tu bandeja de entrada y spam.',
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo reenviar el correo de confirmación.',
+      );
+    } finally {
+      setResending(false);
+    }
+  }
+
   function handleBack() {
-    if (loading) return;
+    if (loading || resending) return;
 
     router.replace('/(tabs)/profile');
   }
@@ -166,6 +200,38 @@ export default function RegisterScreen() {
                   mismo dispositivo para continuar.
                 </Text>
               </View>
+
+              {resendMessage ? (
+                <Text
+                  style={styles.successMessage}
+                  accessibilityRole="alert"
+                >
+                  {resendMessage}
+                </Text>
+              ) : null}
+
+              {error ? (
+                <Text style={styles.error} accessibilityRole="alert">
+                  {error}
+                </Text>
+              ) : null}
+
+              <Pressable
+                style={[
+                  styles.secondaryButton,
+                  (resending || loading) && styles.disabled,
+                ]}
+                onPress={handleResendConfirmation}
+                disabled={resending || loading}
+              >
+                {resending ? (
+                  <ActivityIndicator color={Brand.primary} />
+                ) : (
+                  <Text style={styles.secondaryButtonText}>
+                    Reenviar correo de confirmación
+                  </Text>
+                )}
+              </Pressable>
 
               <Pressable
                 style={styles.primaryButton}
@@ -408,7 +474,7 @@ export default function RegisterScreen() {
           <Pressable
             style={styles.backButton}
             onPress={handleBack}
-            disabled={loading}
+            disabled={loading || resending}
           >
             <Text style={styles.backText}>Volver</Text>
           </Pressable>
@@ -526,6 +592,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 13,
   },
+  secondaryButton: {
+    minHeight: 52,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Brand.primary,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    marginBottom: 8,
+  },
+  secondaryButtonText: {
+    color: Brand.primary,
+    fontSize: 14,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
   disabled: {
     opacity: 0.65,
   },
@@ -539,6 +622,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     marginTop: 6,
+  },
+  successMessage: {
+    color: '#16845B',
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 12,
   },
   footer: {
     flexDirection: 'row',

@@ -21,6 +21,7 @@ import FormoLogo from '@/components/formo-logo';
 import { Brand, Colors, Radius, Spacing } from '@/constants/theme';
 import { getMyServices } from '@/data/service-store';
 import { useAuth } from '@/contexts/auth-context';
+import { supabase } from '@/lib/supabase';
 
 const STORAGE_KEY = '@formo/user_profile';
 const COLORS = Colors.light;
@@ -57,6 +58,7 @@ export default function ProfileScreen() {
   const [serviceCount, setServiceCount] = useState(0);
   const [loadingServices, setLoadingServices] = useState(true);
   const [changingAccountType, setChangingAccountType] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   const userStorageKey = user?.id
     ? `${STORAGE_KEY}:${user.id}`
@@ -113,6 +115,27 @@ export default function ProfileScreen() {
     }
   }, [authLoading, isAuthenticated]);
 
+  const loadAdminStatus = useCallback(async () => {
+    if (authLoading) return;
+
+    if (!isAuthenticated || !user || user.is_anonymous) {
+      setIsAdmin(false);
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase.rpc(
+        'is_current_user_admin',
+      );
+
+      if (error) throw error;
+
+      setIsAdmin(data === true);
+    } catch (error) {
+      console.error('Error verificando permisos administrativos:', error);
+      setIsAdmin(false);
+    }
+  }, [authLoading, isAuthenticated, user?.id]);
   useEffect(() => {
     void loadProfile();
   }, [loadProfile]);
@@ -131,6 +154,13 @@ export default function ProfileScreen() {
       void loadServiceCount();
     }, [authLoading, isAuthenticated, loadServiceCount]),
   );
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!authLoading) void loadAdminStatus();
+    }, [authLoading, loadAdminStatus]),
+  );
+
 
   const updateField = (field: keyof UserProfile, value: string) => {
     setProfile((current) => ({
@@ -582,6 +612,64 @@ export default function ProfileScreen() {
                 </Pressable>
               </View>
 
+              {isAdmin && (
+                <Pressable
+                  style={styles.adminCard}
+                  onPress={() => router.push('/admin' as never)}
+                >
+                  <View style={styles.adminIcon}>
+                    <Ionicons
+                      name="shield-checkmark-outline"
+                      size={23}
+                      color={COLORS.primary}
+                    />
+                  </View>
+
+                  <View style={styles.adminInfo}>
+                    <Text style={styles.adminTitle}>
+                      Panel de administración
+                    </Text>
+                    <Text style={styles.adminDescription}>
+                      Herramientas internas de FORMO.
+                    </Text>
+                  </View>
+
+                  <Ionicons
+                    name="chevron-forward"
+                    size={20}
+                    color={COLORS.textSecondary}
+                  />
+                </Pressable>
+              )}
+              {isAdmin && (
+                <Pressable
+                  style={styles.adminCard}
+                  onPress={() => router.push('/admin' as never)}
+                >
+                  <View style={styles.adminIcon}>
+                    <Ionicons
+                      name="shield-checkmark-outline"
+                      size={23}
+                      color={COLORS.primary}
+                    />
+                  </View>
+
+                  <View style={styles.adminInfo}>
+                    <Text style={styles.adminTitle}>
+                      Panel de administración
+                    </Text>
+                    <Text style={styles.adminDescription}>
+                      Herramientas internas de FORMO.
+                    </Text>
+                  </View>
+
+                  <Ionicons
+                    name="chevron-forward"
+                    size={20}
+                    color={COLORS.textSecondary}
+                  />
+                </Pressable>
+              )}
               {/* TIPO DE CUENTA */}
 
               <View style={styles.accountTypeCard}>
@@ -1324,7 +1412,38 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     fontSize: 13,
   },
-  accountTypeCard: {
+  adminCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: Brand.white,
+    borderWidth: 1,
+    borderColor: '#C9D8F8',
+    borderRadius: Radius.large,
+    padding: 15,
+    marginTop: 14,
+  },
+  adminIcon: {
+    width: 45,
+    height: 45,
+    borderRadius: 14,
+    backgroundColor: COLORS.backgroundSelected,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  adminInfo: {
+    flex: 1,
+  },
+  adminTitle: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: COLORS.text,
+  },
+  adminDescription: {
+    fontSize: 11,
+    color: COLORS.textSecondary,
+    marginTop: 4,
+  },  accountTypeCard: {
     backgroundColor: Brand.white,
     borderRadius: Radius.large,
     borderWidth: 1,

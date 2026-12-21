@@ -17,6 +17,9 @@ import {
   signInAsGuest,
   signOut,
   linkGuestEmail,
+  requestPasswordReset,
+  updateAccountPassword,
+  resendRegistrationConfirmation,
   subscribeToAuthChanges,
   type AccountType,
   type RegistrationData,
@@ -38,6 +41,9 @@ type AuthContextValue = {
   changeAccountType: (type: AccountType) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  requestPasswordReset: (email: string) => Promise<void>;
+  updateAccountPassword: (password: string) => Promise<void>;
+  resendRegistrationConfirmation: (email: string) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(
@@ -62,13 +68,11 @@ export function AuthProvider({
   const user = session?.user ?? null;
   const isGuest = user?.is_anonymous === true;
 
-  // El tipo solo se expone si pertenece al usuario de la sesión actual.
   const accountType =
     user && accountTypeState?.userId === user.id
       ? accountTypeState.type
       : null;
 
-  // Recuperar y observar los cambios de autenticación.
   useEffect(() => {
     let mounted = true;
     let authEventReceived = false;
@@ -86,8 +90,6 @@ export function AuthProvider({
       try {
         const currentSession = await getCurrentSession();
 
-        // Evitamos que una consulta inicial tardía sobrescriba
-        // una sesión recibida mediante un evento de autenticación.
         if (mounted && !authEventReceived) {
           setSession(currentSession);
         }
@@ -108,7 +110,6 @@ export function AuthProvider({
     };
   }, []);
 
-  // Recuperar el tipo de cuenta del usuario autenticado.
   useEffect(() => {
     let mounted = true;
 
@@ -148,12 +149,10 @@ export function AuthProvider({
     };
   }, [user?.id, isGuest]);
 
-  // Continuar como invitado.
   const continueAsGuest = useCallback(async () => {
     await signInAsGuest();
   }, []);
 
-  // Registrar una cuenta vinculando el correo al usuario invitado.
   const register = useCallback(
     async (data: RegistrationData) => {
       await linkGuestEmail(data);
@@ -161,7 +160,6 @@ export function AuthProvider({
     [],
   );
 
-  // Vincular un correo a una cuenta invitada existente.
   const linkEmail = useCallback(
     async (data: RegistrationData) => {
       await linkGuestEmail(data);
@@ -169,7 +167,6 @@ export function AuthProvider({
     [],
   );
 
-  // Completar el registro después de verificar el correo.
   const completeRegistration = useCallback(
     async (password: string) => {
       const type = await completePendingRegistration(password);
@@ -190,7 +187,6 @@ export function AuthProvider({
     [],
   );
 
-  // Cambiar el tipo de cuenta mediante la función segura de Supabase.
   const changeAccountType = useCallback(
     async (type: AccountType) => {
       if (!user || isGuest) {
@@ -216,7 +212,6 @@ export function AuthProvider({
     [user, isGuest],
   );
 
-  // Iniciar sesión.
   const login = useCallback(
     async (email: string, password: string) => {
       await signIn(email, password);
@@ -224,11 +219,31 @@ export function AuthProvider({
     [],
   );
 
-  // Cerrar sesión.
   const logout = useCallback(async () => {
     setAccountTypeState(null);
     await signOut();
   }, []);
+
+  const handleRequestPasswordReset = useCallback(
+    async (email: string) => {
+      await requestPasswordReset(email);
+    },
+    [],
+  );
+
+  const handleUpdateAccountPassword = useCallback(
+    async (password: string) => {
+      await updateAccountPassword(password);
+    },
+    [],
+  );
+
+  const handleResendRegistrationConfirmation = useCallback(
+    async (email: string) => {
+      await resendRegistrationConfirmation(email);
+    },
+    [],
+  );
 
   return (
     <AuthContext.Provider
@@ -246,6 +261,10 @@ export function AuthProvider({
         changeAccountType,
         login,
         logout,
+        requestPasswordReset: handleRequestPasswordReset,
+        updateAccountPassword: handleUpdateAccountPassword,
+        resendRegistrationConfirmation:
+          handleResendRegistrationConfirmation,
       }}
     >
       {children}

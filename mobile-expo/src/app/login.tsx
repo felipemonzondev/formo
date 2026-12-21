@@ -48,9 +48,7 @@ export default function LoginScreen() {
 
     try {
       setLoading(true);
-
       await login(normalizedEmail, password);
-
       router.replace('/(tabs)');
     } catch (err) {
       setError(
@@ -146,6 +144,17 @@ export default function LoginScreen() {
                 />
               </Pressable>
             </View>
+
+            <Pressable
+              style={styles.forgotButton}
+              onPress={() => router.push('/forgot-password' as never)}
+              disabled={loading}
+              accessibilityRole="button"
+            >
+              <Text style={styles.forgotText}>
+                ¿Olvidaste tu contraseña?
+              </Text>
+            </Pressable>
 
             {error ? (
               <Text style={styles.error} accessibilityRole="alert">
@@ -264,6 +273,15 @@ const styles = StyleSheet.create({
     height: 52,
     color: Colors.light.text,
     fontSize: 15,
+  },
+  forgotButton: {
+    alignSelf: 'flex-end',
+    paddingVertical: 5,
+  },
+  forgotText: {
+    color: Colors.light.primary,
+    fontSize: 13,
+    fontWeight: '700',
   },
   primaryButton: {
     height: 56,

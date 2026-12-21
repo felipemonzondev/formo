@@ -1,5 +1,4 @@
-
-import { useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -26,7 +25,7 @@ export default function AuthCallbackScreen() {
     if (!url) {
       setLoading(false);
       setError(
-        'No encontramos un enlace de confirmación válido.',
+        'No encontramos un enlace de confirmación o recuperación válido.',
       );
       return;
     }
@@ -40,14 +39,20 @@ export default function AuthCallbackScreen() {
     processedUrl.current = callbackUrl;
 
     async function handleCallback() {
+      let authEvent: string | null = null;
+
+      const {
+        data: { subscription },
+      } = supabase.auth.onAuthStateChange((event) => {
+        authEvent = event;
+      });
+
       try {
         setLoading(true);
         setError('');
 
         const parsedUrl = new URL(callbackUrl);
-
         const query = parsedUrl.searchParams;
-
         const hash = new URLSearchParams(
           parsedUrl.hash.replace(/^#/, ''),
         );
@@ -59,9 +64,7 @@ export default function AuthCallbackScreen() {
           hash.get('error');
 
         if (authError) {
-          throw new Error(
-            authError.replace(/\+/g, ' '),
-          );
+          throw new Error(authError.replace(/\+/g, ' '));
         }
 
         const code = query.get('code');
@@ -86,9 +89,7 @@ export default function AuthCallbackScreen() {
           const { error: exchangeError } =
             await supabase.auth.exchangeCodeForSession(code);
 
-          if (exchangeError) {
-            throw exchangeError;
-          }
+          if (exchangeError) throw exchangeError;
         } else if (accessToken && refreshToken) {
           const { error: sessionError } =
             await supabase.auth.setSession({
@@ -96,28 +97,28 @@ export default function AuthCallbackScreen() {
               refresh_token: refreshToken,
             });
 
-          if (sessionError) {
-            throw sessionError;
-          }
+          if (sessionError) throw sessionError;
         } else if (tokenHash) {
-          if (otpType !== 'email_change') {
+          if (
+            otpType !== 'email_change' &&
+            otpType !== 'signup' &&
+            otpType !== 'recovery'
+          ) {
             throw new Error(
-              'El enlace no corresponde a una confirmación de cambio de correo.',
+              'El tipo de enlace no es válido o no está admitido.',
             );
           }
 
           const { error: verifyError } =
             await supabase.auth.verifyOtp({
               token_hash: tokenHash,
-              type: 'email_change',
+              type: otpType,
             });
 
-          if (verifyError) {
-            throw verifyError;
-          }
+          if (verifyError) throw verifyError;
         } else {
           throw new Error(
-            'El enlace de confirmación no contiene los datos necesarios. Solicitá uno nuevo.',
+            'El enlace no contiene los datos necesarios. Solicitá uno nuevo.',
           );
         }
 
@@ -126,9 +127,7 @@ export default function AuthCallbackScreen() {
           error: userError,
         } = await supabase.auth.getUser();
 
-        if (userError) {
-          throw userError;
-        }
+        if (userError) throw userError;
 
         const user = userData.user;
 
@@ -145,11 +144,19 @@ export default function AuthCallbackScreen() {
         }
 
         if (mounted) {
-          router.replace('/complete-registration');
+          const isPasswordRecovery =
+            otpType === 'recovery' ||
+            authEvent === 'PASSWORD_RECOVERY';
+
+          if (isPasswordRecovery) {
+            router.replace('/reset-password' as never);
+          } else {
+            router.replace('/complete-registration' as never);
+          }
         }
       } catch (err) {
         console.error(
-          'Error al confirmar el correo:',
+          'Error al procesar el enlace de autenticación:',
           err,
         );
 
@@ -159,10 +166,12 @@ export default function AuthCallbackScreen() {
           setError(
             err instanceof Error
               ? err.message
-              : 'No se pudo confirmar el correo electrónico.',
+              : 'No se pudo procesar el enlace.',
           );
         }
       } finally {
+        subscription.unsubscribe();
+
         if (mounted) {
           setLoading(false);
         }
@@ -178,7 +187,7 @@ export default function AuthCallbackScreen() {
 
   function retryConfirmation() {
     if (!url) {
-      router.replace('/(tabs)/profile');
+      router.replace('/(tabs)/profile' as never);
       return;
     }
 
@@ -188,8 +197,8 @@ export default function AuthCallbackScreen() {
     setRetryCount((previous) => previous + 1);
   }
 
-  function returnToProfile() {
-    router.replace('/(tabs)/profile');
+  function returnToLogin() {
+    router.replace('/login' as never);
   }
 
   return (
@@ -205,18 +214,18 @@ export default function AuthCallbackScreen() {
           />
 
           <Text style={styles.title}>
-            Verificando tu correo
+            Verificando enlace
           </Text>
 
           <Text style={styles.description}>
-            Estamos confirmando tu dirección de correo electrónico.
+            Estamos validando tu enlace de FORMO.
             Este proceso puede tardar unos segundos.
           </Text>
         </>
       ) : error ? (
         <>
           <Text style={styles.title}>
-            No pudimos confirmar tu correo
+            No pudimos procesar el enlace
           </Text>
 
           <Text style={styles.description}>
@@ -234,10 +243,10 @@ export default function AuthCallbackScreen() {
 
           <Pressable
             style={styles.secondaryButton}
-            onPress={returnToProfile}
+            onPress={returnToLogin}
           >
             <Text style={styles.secondaryButtonText}>
-              Volver al perfil
+              Volver al inicio de sesión
             </Text>
           </Pressable>
         </>

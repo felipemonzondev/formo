@@ -30,6 +30,18 @@ type PendingRegistration = {
   accountType: AccountType;
 };
 
+function validatePassword(password: string) {
+  if (password.length < 8) {
+    throw new Error('La contraseña debe tener al menos 8 caracteres.');
+  }
+
+  if (!/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
+    throw new Error(
+      'La contraseña debe incluir al menos una mayúscula y un número.',
+    );
+  }
+}
+
 export async function getCurrentSession(): Promise<Session | null> {
   const { data, error } = await supabase.auth.getSession();
 
@@ -82,6 +94,68 @@ export async function signOut() {
   const { error } = await supabase.auth.signOut();
 
   if (error) throw error;
+}
+
+export async function requestPasswordReset(email: string) {
+  const normalizedEmail = email.trim().toLowerCase();
+
+  if (!normalizedEmail) {
+    throw new Error('Ingresá tu correo electrónico.');
+  }
+
+  const { data, error } = await supabase.auth.resetPasswordForEmail(
+    normalizedEmail,
+    {
+      redirectTo: AUTH_CALLBACK_URL,
+    },
+  );
+
+  if (error) throw error;
+
+  return data;
+}
+
+export async function updateAccountPassword(password: string) {
+  validatePassword(password);
+
+  const { data, error } = await supabase.auth.updateUser({
+    password,
+  });
+
+  if (error) throw error;
+
+  return data;
+}
+
+export async function resendRegistrationConfirmation(email: string) {
+  const normalizedEmail = email.trim().toLowerCase();
+
+  if (!normalizedEmail) {
+    throw new Error('Ingresá el correo electrónico del registro.');
+  }
+
+  const { data: sessionData, error: sessionError } =
+    await supabase.auth.getSession();
+
+  if (sessionError) throw sessionError;
+
+  if (!sessionData.session?.user.is_anonymous) {
+    throw new Error(
+      'Necesitás mantener la sesión de invitado con la que comenzaste el registro para reenviar la confirmación.',
+    );
+  }
+
+  const { data, error } = await supabase.auth.resend({
+    type: 'email_change',
+    email: normalizedEmail,
+    options: {
+      emailRedirectTo: AUTH_CALLBACK_URL,
+    },
+  });
+
+  if (error) throw error;
+
+  return data;
 }
 
 export async function linkGuestEmail(registration: RegistrationData) {
@@ -147,15 +221,7 @@ export async function linkGuestEmail(registration: RegistrationData) {
 export async function completePendingRegistration(
   password: string,
 ): Promise<AccountType> {
-  if (password.length < 8) {
-    throw new Error('La contraseña debe tener al menos 8 caracteres.');
-  }
-
-  if (!/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
-    throw new Error(
-      'La contraseña debe incluir al menos una mayúscula y un número.',
-    );
-  }
+  validatePassword(password);
 
   const storedRegistration = await AsyncStorage.getItem(
     PENDING_REGISTRATION_KEY,
@@ -212,8 +278,6 @@ export async function completePendingRegistration(
     throw new Error('Primero tenés que verificar tu correo electrónico.');
   }
 
-  // Convertimos la cuenta de invitado o reanudamos
-  // el proceso si la conversión ya se realizó.
   if (user.is_anonymous) {
     const { error: passwordError } = await supabase.auth.updateUser({
       password,
@@ -231,7 +295,6 @@ export async function completePendingRegistration(
     }
   }
 
-  // Comprobamos nuevamente la sesión.
   const { data: verifiedData, error: verifiedError } =
     await supabase.auth.getUser();
 
@@ -253,7 +316,6 @@ export async function completePendingRegistration(
     throw new Error('El correo electrónico todavía no está confirmado.');
   }
 
-  // Actualizamos el perfil en Supabase.
   const { error: profileError } = await supabase.rpc(
     'complete_own_registration',
     {
@@ -266,7 +328,6 @@ export async function completePendingRegistration(
 
   if (profileError) throw profileError;
 
-  // Eliminamos los datos pendientes cuando todo termina correctamente.
   await AsyncStorage.removeItem(PENDING_REGISTRATION_KEY);
 
   return registration.accountType;
