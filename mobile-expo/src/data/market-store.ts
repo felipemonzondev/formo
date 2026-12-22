@@ -1,11 +1,11 @@
-﻿
-import { File as ExpoFile } from 'expo-file-system';
+﻿import { File as ExpoFile } from 'expo-file-system';
 
 import { supabase } from '@/lib/supabase';
 
 const MEDIA_BUCKET = 'market-media';
 const MAX_MEDIA_SIZE = 100 * 1024 * 1024;
 const MAX_MEDIA_PER_POST = 10;
+const SIGNED_URL_EXPIRES_IN = 24 * 60 * 60;
 
 export type MarketPostType = 'product' | 'promotion' | 'news';
 export type MarketPostStatus = 'draft' | 'published' | 'archived';
@@ -26,6 +26,8 @@ export type Business = {
   hours: string | null;
   logo_url: string | null;
   cover_url: string | null;
+  logo_path: string | null;
+  cover_path: string | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -245,17 +247,27 @@ function validateActualFileSize(file: ExpoFile): void {
   }
 }
 
-function withMediaUrls(media: MarketMedia[]): MarketMedia[] {
-  return media.map((item) => {
-    const { data } = supabase.storage
-      .from(MEDIA_BUCKET)
-      .getPublicUrl(item.storage_path);
+async function createSignedUrl(path: string): Promise<string> {
+  const { data, error } = await supabase.storage
+    .from(MEDIA_BUCKET)
+    .createSignedUrl(path, SIGNED_URL_EXPIRES_IN);
 
-    return {
+  throwIfError(error);
+
+  if (!data?.signedUrl) {
+    throw new Error('No se pudo generar el enlace del archivo multimedia.');
+  }
+
+  return data.signedUrl;
+}
+
+async function withMediaUrls(media: MarketMedia[]): Promise<MarketMedia[]> {
+  return Promise.all(
+    media.map(async (item) => ({
       ...item,
-      url: data.publicUrl,
-    };
-  });
+      url: await createSignedUrl(item.storage_path),
+    })),
+  );
 }
 
 function getStoragePathFromPublicUrl(
@@ -275,6 +287,54 @@ function getStoragePathFromPublicUrl(
   } catch {
     return encodedPath;
   }
+}
+
+async function withBusinessUrls(business: Business): Promise<Business> {
+  const logoPath =
+    business.logo_path ||
+    getStoragePathFromPublicUrl(business.logo_url);
+
+  const coverPath =
+    business.cover_path ||
+    getStoragePathFromPublicUrl(business.cover_url);
+
+  const [logoUrl, coverUrl] = await Promise.all([
+    logoPath
+      ? createSignedUrl(logoPath)
+      : Promise.resolve(business.logo_url),
+    coverPath
+      ? createSignedUrl(coverPath)
+      : Promise.resolve(business.cover_url),
+  ]);
+
+  return {
+    ...business,
+    logo_path: logoPath,
+    cover_path: coverPath,
+    logo_url: logoUrl,
+    cover_url: coverUrl,
+  };
+}
+
+async function withBusinessesUrls(
+  businesses: Business[],
+): Promise<Business[]> {
+  return Promise.all(businesses.map(withBusinessUrls));
+}
+
+async function withPostBusinessUrls(post: MarketPost): Promise<MarketPost> {
+  if (!post.business) return post;
+
+  return {
+    ...post,
+    business: await withBusinessUrls(post.business),
+  };
+}
+
+async function withPostsBusinessUrls(
+  posts: MarketPost[],
+): Promise<MarketPost[]> {
+  return Promise.all(posts.map(withPostBusinessUrls));
 }
 
 async function getCurrentUserId(): Promise<string> {
@@ -321,7 +381,7 @@ async function uploadBusinessImage(
   businessId: string,
   kind: 'logo' | 'cover',
   asset: MarketMediaAsset,
-): Promise<{ path: string; url: string }> {
+): Promise<{ path: string }> {
   validateMediaAsset(asset);
 
   if (getMediaType(asset) !== 'image') {
@@ -353,14 +413,7 @@ async function uploadBusinessImage(
 
   throwIfError(error);
 
-  const { data } = supabase.storage
-    .from(MEDIA_BUCKET)
-    .getPublicUrl(path);
-
-  return {
-    path,
-    url: data.publicUrl,
-  };
+  return { path };
 }
 
 async function removeStorageFiles(paths: string[]): Promise<void> {
@@ -399,7 +452,7 @@ export async function getBusinesses(): Promise<Business[]> {
 
   throwIfError(error);
 
-  return (data ?? []) as Business[];
+  return withBusinessesUrls((data ?? []) as Business[]);
 }
 
 export async function getMyBusinesses(): Promise<Business[]> {
@@ -413,7 +466,7 @@ export async function getMyBusinesses(): Promise<Business[]> {
 
   throwIfError(error);
 
-  return (data ?? []) as Business[];
+  return withBusinessesUrls((data ?? []) as Business[]);
 }
 
 export async function getBusiness(
@@ -435,7 +488,7 @@ export async function getBusiness(
     throw new Error('No encontramos el comercio solicitado.');
   }
 
-  return data as Business;
+  return withBusinessUrls(data as Business);
 }
 
 export async function createBusiness(
@@ -468,6 +521,8 @@ export async function createBusiness(
       hours: input.hours?.trim() || null,
       logo_url: input.logo_url || null,
       cover_url: input.cover_url || null,
+      logo_path: null,
+      cover_path: null,
       is_active: true,
     })
     .select('*')
@@ -483,7 +538,7 @@ export async function createBusiness(
   const uploadedPaths: string[] = [];
 
   try {
-    const updates: Record<string, string> = {};
+    const updates: Record<string, string | null> = {};
 
     if (images.logo) {
       const uploaded = await uploadBusinessImage(
@@ -493,7 +548,8 @@ export async function createBusiness(
       );
 
       uploadedPaths.push(uploaded.path);
-      updates.logo_url = uploaded.url;
+      updates.logo_path = uploaded.path;
+      updates.logo_url = null;
     }
 
     if (images.cover) {
@@ -504,11 +560,12 @@ export async function createBusiness(
       );
 
       uploadedPaths.push(uploaded.path);
-      updates.cover_url = uploaded.url;
+      updates.cover_path = uploaded.path;
+      updates.cover_url = null;
     }
 
     if (Object.keys(updates).length === 0) {
-      return business;
+      return withBusinessUrls(business);
     }
 
     const { data: updated, error: updateError } = await supabase
@@ -525,7 +582,7 @@ export async function createBusiness(
       throw new Error('No se pudieron guardar las imágenes del comercio.');
     }
 
-    return updated as Business;
+    return withBusinessUrls(updated as Business);
   } catch (error) {
     const { error: deleteError } = await supabase
       .from('businesses')
@@ -622,9 +679,12 @@ export async function updateBusiness(
       );
 
       uploadedPaths.push(uploaded.path);
-      updates.logo_url = uploaded.url;
+      updates.logo_path = uploaded.path;
+      updates.logo_url = null;
 
-      const oldPath = getStoragePathFromPublicUrl(current.logo_url);
+      const oldPath =
+        current.logo_path ||
+        getStoragePathFromPublicUrl(current.logo_url);
 
       if (oldPath) {
         previousPaths.push(oldPath);
@@ -639,9 +699,12 @@ export async function updateBusiness(
       );
 
       uploadedPaths.push(uploaded.path);
-      updates.cover_url = uploaded.url;
+      updates.cover_path = uploaded.path;
+      updates.cover_url = null;
 
-      const oldPath = getStoragePathFromPublicUrl(current.cover_url);
+      const oldPath =
+        current.cover_path ||
+        getStoragePathFromPublicUrl(current.cover_url);
 
       if (oldPath) {
         previousPaths.push(oldPath);
@@ -649,7 +712,7 @@ export async function updateBusiness(
     }
 
     if (Object.keys(updates).length === 0) {
-      return current;
+      return withBusinessUrls(current);
     }
 
     const { data, error } = await supabase
@@ -668,7 +731,7 @@ export async function updateBusiness(
 
     await cleanupStorageFiles(previousPaths);
 
-    return data as Business;
+    return withBusinessUrls(data as Business);
   } catch (error) {
     await cleanupStorageFiles(uploadedPaths);
     throw error;
@@ -714,9 +777,10 @@ async function attachPostMedia(
 
   throwIfError(error);
 
-  const media = withMediaUrls((data ?? []) as MarketMedia[]);
+  const media = await withMediaUrls((data ?? []) as MarketMedia[]);
+  const postsWithBusiness = await withPostsBusinessUrls(posts);
 
-  return posts.map((post) => ({
+  return postsWithBusiness.map((post) => ({
     ...post,
     media: media.filter((item) => item.post_id === post.id),
   }));
@@ -794,7 +858,7 @@ export async function getMarketPost(
     throw new Error('No encontramos la publicación solicitada.');
   }
 
-  const post = data as MarketPost;
+  const post = await withPostBusinessUrls(data as MarketPost);
 
   const { data: mediaData, error: mediaError } = await supabase
     .from('market_post_media')
@@ -806,7 +870,7 @@ export async function getMarketPost(
 
   return {
     ...post,
-    media: withMediaUrls((mediaData ?? []) as MarketMedia[]),
+    media: await withMediaUrls((mediaData ?? []) as MarketMedia[]),
   };
 }
 
@@ -1321,4 +1385,3 @@ export async function deleteMarketMedia(
 
   await removeStorageFiles([data.storage_path]);
 }
-

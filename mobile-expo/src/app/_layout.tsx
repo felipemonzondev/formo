@@ -1,41 +1,22 @@
 
-import { Stack, ThemeProvider, DefaultTheme } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
+import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { AuthProvider } from '@/contexts/auth-context';
-import { Colors } from '@/constants/theme';
+import { AppThemeProvider } from '@/contexts/theme-context';
 
 SplashScreen.preventAutoHideAsync();
 
-const FormoTheme = {
-  ...DefaultTheme,
-  colors: {
-    ...DefaultTheme.colors,
-    primary: Colors.light.primary,
-    background: Colors.light.background,
-    card: Colors.light.backgroundElement,
-    text: Colors.light.text,
-    border: Colors.light.border,
-    notification: Colors.light.accent,
-  },
-};
-
 export default function RootLayout() {
   return (
-    <ThemeProvider value={FormoTheme}>
+    <AppThemeProvider>
       <AuthProvider>
-        <StatusBar style="dark" />
-
         <AnimatedSplashOverlay />
 
         <Stack
           screenOptions={{
             headerShown: false,
-            contentStyle: {
-              backgroundColor: Colors.light.background,
-            },
             animation: 'slide_from_right',
             gestureEnabled: true,
           }}
@@ -50,6 +31,6 @@ export default function RootLayout() {
           <Stack.Screen name="chat/[id]" />
         </Stack>
       </AuthProvider>
-    </ThemeProvider>
+    </AppThemeProvider>
   );
 }
