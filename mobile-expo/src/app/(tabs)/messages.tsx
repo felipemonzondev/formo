@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -17,7 +18,9 @@ import { Brand, Colors, Radius, Spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import {
   Conversation,
+  deleteConversation,
   getConversations,
+  setConversationArchived,
   subscribeToConversations,
 } from '@/data/conversations';
 
@@ -27,7 +30,12 @@ export default function MessagesScreen() {
   const { isGuest, isAuthenticated, loading: authLoading } = useAuth();
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [archivedConversations, setArchivedConversations] = useState<
+    Conversation[]
+  >([]);
+  const [showArchived, setShowArchived] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState('');
 
   const requestRef = useRef(0);
@@ -38,17 +46,22 @@ export default function MessagesScreen() {
     try {
       setError('');
 
-      const data = await getConversations();
+      const [activeData, archivedData] = await Promise.all([
+        getConversations(false),
+        getConversations(true),
+      ]);
 
       if (requestId !== requestRef.current) return;
 
-      setConversations(data);
+      setConversations(activeData);
+      setArchivedConversations(archivedData);
     } catch (err) {
       if (requestId !== requestRef.current) return;
 
       console.error('Error cargando conversaciones:', err);
 
       setConversations([]);
+      setArchivedConversations([]);
       setError(
         err instanceof Error
           ? err.message
@@ -68,6 +81,7 @@ export default function MessagesScreen() {
       if (!isAuthenticated || isGuest) {
         requestRef.current += 1;
         setConversations([]);
+        setArchivedConversations([]);
         setError('');
         setLoading(false);
         return;
@@ -99,47 +113,157 @@ export default function MessagesScreen() {
     });
   };
 
+  const refresh = () => {
+    setLoading(true);
+    void loadConversations();
+  };
+
+  const handleArchive = (conversation: Conversation) => {
+    const restoring = conversation.archived;
+
+    Alert.alert(
+      restoring ? 'Restaurar conversación' : 'Archivar conversación',
+      restoring
+        ? 'La conversación volverá a tu bandeja principal.'
+        : 'La conversación se moverá a la sección de archivadas.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: restoring ? 'Restaurar' : 'Archivar',
+          onPress: async () => {
+            try {
+              setActionLoading(true);
+
+              await setConversationArchived(
+                conversation.id,
+                !restoring,
+              );
+
+              await loadConversations();
+            } catch (err) {
+              Alert.alert(
+                'No se pudo completar la acción',
+                err instanceof Error
+                  ? err.message
+                  : 'Ocurrió un error al actualizar la conversación.',
+              );
+            } finally {
+              setActionLoading(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleDelete = (conversation: Conversation) => {
+    Alert.alert(
+      'Eliminar conversación',
+      'Desaparecerá de tu bandeja. Los mensajes y la conversación del otro participante se conservarán.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setActionLoading(true);
+
+              await deleteConversation(conversation.id);
+              await loadConversations();
+            } catch (err) {
+              Alert.alert(
+                'No se pudo eliminar',
+                err instanceof Error
+                  ? err.message
+                  : 'Ocurrió un error al eliminar la conversación.',
+              );
+            } finally {
+              setActionLoading(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
   const renderConversation = ({ item }: { item: Conversation }) => (
-    <Pressable
-      style={({ pressed }) => [
-        styles.conversationCard,
-        pressed && styles.cardPressed,
-      ]}
-      onPress={() => openConversation(item.id)}
-      accessibilityRole="button"
-      accessibilityLabel={`Abrir conversación con ${item.providerName}`}
-    >
-      <View style={styles.avatar}>
-        <Ionicons
-          name="briefcase-outline"
-          size={25}
-          color={COLORS.primary}
-        />
-        <View style={styles.avatarStatus} />
-      </View>
+    <View style={styles.conversationCard}>
+      <Pressable
+        style={({ pressed }) => [
+          styles.conversationMain,
+          pressed && styles.cardPressed,
+        ]}
+        onPress={() => openConversation(item.id)}
+        accessibilityRole="button"
+        accessibilityLabel={`Abrir conversación con ${item.providerName}`}
+      >
+        <View style={styles.avatar}>
+          <Ionicons
+            name="briefcase-outline"
+            size={25}
+            color={COLORS.primary}
+          />
+          <View style={styles.avatarStatus} />
+        </View>
 
-      <View style={styles.conversationInfo}>
-        <Text style={styles.providerName} numberOfLines={1}>
-          {item.providerName}
-        </Text>
+        <View style={styles.conversationInfo}>
+          <Text style={styles.providerName} numberOfLines={1}>
+            {item.providerName}
+          </Text>
 
-        <Text style={styles.profession} numberOfLines={1}>
-          {item.profession}
-        </Text>
+          <Text style={styles.profession} numberOfLines={1}>
+            {item.profession}
+          </Text>
 
-        <Text style={styles.lastMessage} numberOfLines={1}>
-          {item.lastMessage || 'Iniciá la conversación'}
-        </Text>
-      </View>
+          <Text style={styles.lastMessage} numberOfLines={1}>
+            {item.lastMessage || 'Iniciá la conversación'}
+          </Text>
+        </View>
 
-      <View style={styles.conversationAction}>
         <Ionicons
           name="chevron-forward"
           size={19}
           color={COLORS.textSecondary}
         />
+      </Pressable>
+
+      <View style={styles.actions}>
+        <Pressable
+          style={styles.conversationAction}
+          onPress={() => handleArchive(item)}
+          disabled={actionLoading}
+          accessibilityRole="button"
+          accessibilityLabel={
+            item.archived
+              ? 'Restaurar conversación'
+              : 'Archivar conversación'
+          }
+          hitSlop={8}
+        >
+          <Ionicons
+            name={item.archived ? 'arrow-undo-outline' : 'archive-outline'}
+            size={19}
+            color={COLORS.primary}
+          />
+        </Pressable>
+
+        <Pressable
+          style={styles.deleteAction}
+          onPress={() => handleDelete(item)}
+          disabled={actionLoading}
+          accessibilityRole="button"
+          accessibilityLabel="Eliminar conversación"
+          hitSlop={8}
+        >
+          <Ionicons
+            name="trash-outline"
+            size={19}
+            color={COLORS.danger}
+          />
+        </Pressable>
       </View>
-    </Pressable>
+    </View>
   );
 
   if (authLoading) {
@@ -193,9 +317,7 @@ export default function MessagesScreen() {
             </View>
           </View>
 
-          <Text style={styles.emptyTitle}>
-            Necesitás una cuenta
-          </Text>
+          <Text style={styles.emptyTitle}>Necesitás una cuenta</Text>
 
           <Text style={styles.emptyDescription}>
             Creá una cuenta o iniciá sesión para contactar profesionales
@@ -206,9 +328,7 @@ export default function MessagesScreen() {
             style={styles.exploreButton}
             onPress={() => router.push('/register')}
           >
-            <Text style={styles.exploreButtonText}>
-              Crear cuenta
-            </Text>
+            <Text style={styles.exploreButtonText}>Crear cuenta</Text>
           </Pressable>
 
           <Pressable
@@ -223,6 +343,10 @@ export default function MessagesScreen() {
       </SafeAreaView>
     );
   }
+
+  const visibleConversations = showArchived
+    ? archivedConversations
+    : conversations;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -245,11 +369,49 @@ export default function MessagesScreen() {
         </Text>
       </View>
 
-      {loading ? (
+      <View style={styles.tabs}>
+        <Pressable
+          style={[styles.tab, !showArchived && styles.activeTab]}
+          onPress={() => setShowArchived(false)}
+        >
+          <Ionicons
+            name="chatbubbles-outline"
+            size={17}
+            color={!showArchived ? COLORS.primary : COLORS.textSecondary}
+          />
+          <Text style={[styles.tabText, !showArchived && styles.activeTabText]}>
+            Activas
+          </Text>
+          <Text style={[styles.tabCount, !showArchived && styles.activeTabText]}>
+            {conversations.length}
+          </Text>
+        </Pressable>
+
+        <Pressable
+          style={[styles.tab, showArchived && styles.activeTab]}
+          onPress={() => setShowArchived(true)}
+        >
+          <Ionicons
+            name="archive-outline"
+            size={17}
+            color={showArchived ? COLORS.primary : COLORS.textSecondary}
+          />
+          <Text style={[styles.tabText, showArchived && styles.activeTabText]}>
+            Archivadas
+          </Text>
+          <Text style={[styles.tabCount, showArchived && styles.activeTabText]}>
+            {archivedConversations.length}
+          </Text>
+        </Pressable>
+      </View>
+
+      {loading || actionLoading ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={COLORS.primary} />
           <Text style={styles.loadingText}>
-            Cargando conversaciones...
+            {actionLoading
+              ? 'Actualizando conversación...'
+              : 'Cargando conversaciones...'}
           </Text>
         </View>
       ) : error ? (
@@ -266,28 +428,29 @@ export default function MessagesScreen() {
 
           <Pressable
             style={styles.exploreButton}
-            onPress={() => {
-              setLoading(true);
-              void loadConversations();
-            }}
+            onPress={refresh}
           >
             <Ionicons name="refresh" size={18} color={Brand.white} />
             <Text style={styles.exploreButtonText}>Reintentar</Text>
           </Pressable>
         </View>
-      ) : conversations.length === 0 ? (
+      ) : visibleConversations.length === 0 ? (
         <View style={styles.emptyContainer}>
           <View style={styles.emptyIllustration}>
             <View style={styles.emptyBubble}>
               <Ionicons
-                name="chatbubble-ellipses-outline"
+                name={
+                  showArchived
+                    ? 'archive-outline'
+                    : 'chatbubble-ellipses-outline'
+                }
                 size={39}
                 color={COLORS.primary}
               />
             </View>
             <View style={styles.emptyAccent}>
               <Ionicons
-                name="paper-plane"
+                name={showArchived ? 'checkmark' : 'paper-plane'}
                 size={17}
                 color={Brand.white}
               />
@@ -295,45 +458,51 @@ export default function MessagesScreen() {
           </View>
 
           <Text style={styles.emptyTitle}>
-            Todavía no tenés conversaciones
+            {showArchived
+              ? 'No tenés conversaciones archivadas'
+              : 'Todavía no tenés conversaciones'}
           </Text>
 
           <Text style={styles.emptyDescription}>
-            Cuando contactes a un profesional, tus conversaciones aparecerán
-            acá. Encontrá un servicio y empezá a conectar.
+            {showArchived
+              ? 'Cuando archives una conversación, aparecerá en esta sección. Podrás restaurarla cuando quieras.'
+              : 'Cuando contactes a un profesional, tus conversaciones aparecerán acá. Encontrá un servicio y empezá a conectar.'}
           </Text>
 
-          <Pressable
-            style={styles.exploreButton}
-            onPress={() => router.push('/explore')}
-          >
-            <Ionicons
-              name="search-outline"
-              size={18}
-              color={Brand.white}
-            />
-            <Text style={styles.exploreButtonText}>
-              Explorar servicios
-            </Text>
-          </Pressable>
+          {!showArchived && (
+            <Pressable
+              style={styles.exploreButton}
+              onPress={() => router.push('/explore')}
+            >
+              <Ionicons
+                name="search-outline"
+                size={18}
+                color={Brand.white}
+              />
+              <Text style={styles.exploreButtonText}>
+                Explorar servicios
+              </Text>
+            </Pressable>
+          )}
         </View>
       ) : (
         <FlatList
-          data={conversations}
+          data={visibleConversations}
           keyExtractor={(item) => item.id}
           renderItem={renderConversation}
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
           refreshing={loading}
-          onRefresh={() => {
-            setLoading(true);
-            void loadConversations();
-          }}
+          onRefresh={refresh}
           ListHeaderComponent={
             <View style={styles.listHeader}>
-              <Text style={styles.listTitle}>Tus conversaciones</Text>
+              <Text style={styles.listTitle}>
+                {showArchived
+                  ? 'Conversaciones archivadas'
+                  : 'Tus conversaciones'}
+              </Text>
               <Text style={styles.count}>
-                {conversations.length}
+                {visibleConversations.length}
               </Text>
             </View>
           }
@@ -351,7 +520,7 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: Spacing.three,
     paddingTop: Spacing.three,
-    paddingBottom: 23,
+    paddingBottom: 20,
   },
   headerTop: {
     flexDirection: 'row',
@@ -386,6 +555,39 @@ const styles = StyleSheet.create({
     marginTop: 7,
     lineHeight: 19,
   },
+  tabs: {
+    flexDirection: 'row',
+    marginHorizontal: Spacing.three,
+    marginBottom: 17,
+    padding: 4,
+    borderRadius: Radius.medium,
+    backgroundColor: COLORS.backgroundSelected,
+  },
+  tab: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 11,
+    borderRadius: Radius.medium,
+  },
+  activeTab: {
+    backgroundColor: Brand.white,
+  },
+  tabText: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  activeTabText: {
+    color: COLORS.primary,
+  },
+  tabCount: {
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    fontWeight: '900',
+  },
   list: {
     paddingHorizontal: Spacing.three,
     paddingBottom: 35,
@@ -417,11 +619,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Brand.white,
-    padding: 14,
+    padding: 12,
     borderRadius: Radius.large,
     marginBottom: 11,
     borderWidth: 1,
     borderColor: COLORS.border,
+  },
+  conversationMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    minWidth: 0,
   },
   cardPressed: {
     opacity: 0.75,
@@ -448,6 +656,7 @@ const styles = StyleSheet.create({
   },
   conversationInfo: {
     flex: 1,
+    minWidth: 0,
     marginLeft: 13,
     marginRight: 8,
   },
@@ -467,9 +676,23 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginTop: 7,
   },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 5,
+    borderLeftWidth: 1,
+    borderLeftColor: COLORS.border,
+    paddingLeft: 5,
+  },
   conversationAction: {
-    width: 28,
-    height: 36,
+    width: 34,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deleteAction: {
+    width: 34,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },

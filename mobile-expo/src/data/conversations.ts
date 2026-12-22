@@ -19,6 +19,7 @@ export type Conversation = {
   lastMessage: string;
   updatedAt: string;
   messages: ConversationMessage[];
+  archived: boolean;
 };
 
 type ConversationRow = {
@@ -34,6 +35,12 @@ type ConversationRow = {
   updated_at: string;
 };
 
+type ConversationStateRow = {
+  conversation_id: string;
+  archived_at: string | null;
+  deleted_at: string | null;
+};
+
 type MessageRow = {
   id: string;
   conversation_id: string;
@@ -42,12 +49,16 @@ type MessageRow = {
   created_at: string;
 };
 
+const CONVERSATION_FIELDS =
+  'id, service_id, customer_id, provider_id, customer_name, provider_name, profession, service_emoji, last_message, updated_at';
+
 function normalizeId(value: string): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
 function mapConversation(
   row: ConversationRow,
+  state: ConversationStateRow | null,
   currentUserId: string,
   messages: ConversationMessage[] = [],
 ): Conversation {
@@ -63,6 +74,7 @@ function mapConversation(
     lastMessage: row.last_message || '',
     updatedAt: row.updated_at,
     messages,
+    archived: state?.archived_at != null,
   };
 }
 
@@ -74,6 +86,21 @@ function mapMessage(row: MessageRow): ConversationMessage {
     text: row.body,
     createdAt: row.created_at,
   };
+}
+
+async function getOwnConversationStates(
+  currentUserId: string,
+): Promise<ConversationStateRow[]> {
+  const { data, error } = await supabase
+    .from('conversation_user_states')
+    .select('conversation_id, archived_at, deleted_at')
+    .eq('user_id', currentUserId);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return (data || []) as ConversationStateRow[];
 }
 
 export async function getCurrentUserId(): Promise<string> {
@@ -97,13 +124,16 @@ export async function getCurrentUserId(): Promise<string> {
   return user.id;
 }
 
-export async function getConversations(): Promise<Conversation[]> {
+export async function getConversations(
+  archivedOnly = false,
+): Promise<Conversation[]> {
   const currentUserId = await getCurrentUserId();
 
   const { data, error } = await supabase
     .from('conversations')
-    .select(
-      'id, service_id, customer_id, provider_id, customer_name, provider_name, profession, service_emoji, last_message, updated_at',
+    .select(CONVERSATION_FIELDS)
+    .or(
+      `customer_id.eq.${currentUserId},provider_id.eq.${currentUserId}`,
     )
     .order('updated_at', { ascending: false });
 
@@ -111,9 +141,32 @@ export async function getConversations(): Promise<Conversation[]> {
     throw new Error(error.message);
   }
 
-  return (data || []).map((row) =>
-    mapConversation(row as ConversationRow, currentUserId),
+  const rows = (data || []) as unknown as ConversationRow[];
+  const states = await getOwnConversationStates(currentUserId);
+
+  const statesByConversation = new Map(
+    states.map((state) => [state.conversation_id, state]),
   );
+
+  return rows
+    .filter((row) => {
+      const state = statesByConversation.get(row.id);
+
+      if (state?.deleted_at != null) {
+        return false;
+      }
+
+      const isArchived = state?.archived_at != null;
+
+      return archivedOnly ? isArchived : !isArchived;
+    })
+    .map((row) =>
+      mapConversation(
+        row,
+        statesByConversation.get(row.id) || null,
+        currentUserId,
+      ),
+    );
 }
 
 export async function getConversation(
@@ -130,9 +183,7 @@ export async function getConversation(
   const { data: conversationData, error: conversationError } =
     await supabase
       .from('conversations')
-      .select(
-        'id, service_id, customer_id, provider_id, customer_name, provider_name, profession, service_emoji, last_message, updated_at',
-      )
+      .select(CONVERSATION_FIELDS)
       .eq('id', conversationId)
       .maybeSingle();
 
@@ -141,6 +192,32 @@ export async function getConversation(
   }
 
   if (!conversationData) {
+    return undefined;
+  }
+
+  const row = conversationData as unknown as ConversationRow;
+
+  if (
+    row.customer_id !== currentUserId &&
+    row.provider_id !== currentUserId
+  ) {
+    throw new Error('No tenés permiso para acceder a esta conversación.');
+  }
+
+  const { data: stateData, error: stateError } = await supabase
+    .from('conversation_user_states')
+    .select('conversation_id, archived_at, deleted_at')
+    .eq('conversation_id', conversationId)
+    .eq('user_id', currentUserId)
+    .maybeSingle();
+
+  if (stateError) {
+    throw new Error(stateError.message);
+  }
+
+  const state = (stateData || null) as ConversationStateRow | null;
+
+  if (state?.deleted_at != null) {
     return undefined;
   }
 
@@ -155,15 +232,11 @@ export async function getConversation(
     throw new Error(messagesError.message);
   }
 
-  const messages = (messagesData || []).map((row) =>
-    mapMessage(row as MessageRow),
+  const messages = (messagesData || []).map((message) =>
+    mapMessage(message as MessageRow),
   );
 
-  return mapConversation(
-    conversationData as ConversationRow,
-    currentUserId,
-    messages,
-  );
+  return mapConversation(row, state, currentUserId, messages);
 }
 
 export async function startConversation(
@@ -245,6 +318,54 @@ export async function sendMessage(
   return conversation;
 }
 
+export async function setConversationArchived(
+  conversationId: string,
+  archived: boolean,
+): Promise<void> {
+  const normalizedId = normalizeId(conversationId);
+
+  if (!normalizedId) {
+    throw new Error('La conversación no es válida.');
+  }
+
+  await getCurrentUserId();
+
+  const { error } = await supabase.rpc(
+    'archive_own_conversation',
+    {
+      p_conversation_id: normalizedId,
+      p_archived: archived,
+    },
+  );
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function deleteConversation(
+  conversationId: string,
+): Promise<void> {
+  const normalizedId = normalizeId(conversationId);
+
+  if (!normalizedId) {
+    throw new Error('La conversación no es válida.');
+  }
+
+  await getCurrentUserId();
+
+  const { error } = await supabase.rpc(
+    'delete_own_conversation',
+    {
+      p_conversation_id: normalizedId,
+    },
+  );
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
 export function subscribeToConversation(
   conversationId: string,
   onChange: () => void,
@@ -285,6 +406,15 @@ export function subscribeToConversations(
         event: '*',
         schema: 'public',
         table: 'conversations',
+      },
+      () => onChange(),
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'conversation_user_states',
       },
       () => onChange(),
     )

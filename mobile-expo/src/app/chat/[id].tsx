@@ -7,6 +7,7 @@ import {
 } from 'expo-router';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -25,9 +26,11 @@ import { useAuth } from '@/contexts/auth-context';
 import {
   Conversation,
   ConversationMessage,
+  deleteConversation,
   getConversation,
   getCurrentUserId,
   sendMessage,
+  setConversationArchived,
   subscribeToConversation,
 } from '@/data/conversations';
 
@@ -45,10 +48,12 @@ export default function ChatScreen() {
   const [messageText, setMessageText] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [managingConversation, setManagingConversation] = useState(false);
   const [error, setError] = useState('');
 
   const requestRef = useRef(0);
   const sendingRef = useRef(false);
+  const managingRef = useRef(false);
 
   const loadConversation = useCallback(async () => {
     const requestId = ++requestRef.current;
@@ -139,6 +144,7 @@ export default function ChatScreen() {
     if (
       !cleanText ||
       sendingRef.current ||
+      managingRef.current ||
       !conversationId ||
       !conversation
     ) {
@@ -173,6 +179,120 @@ export default function ChatScreen() {
       sendingRef.current = false;
       setSending(false);
     }
+  };
+
+  const handleArchive = () => {
+    if (
+      !conversation ||
+      managingRef.current ||
+      sendingRef.current
+    ) {
+      return;
+    }
+
+    const archived = conversation.archived;
+
+    Alert.alert(
+      archived ? 'Restaurar conversación' : 'Archivar conversación',
+      archived
+        ? 'La conversación volverá a tu bandeja principal.'
+        : 'La conversación se moverá a la sección de archivadas.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: archived ? 'Restaurar' : 'Archivar',
+          onPress: async () => {
+            if (managingRef.current || sendingRef.current) return;
+
+            managingRef.current = true;
+            setManagingConversation(true);
+            setError('');
+
+            try {
+              await setConversationArchived(conversation.id, !archived);
+              router.back();
+            } catch (err) {
+              Alert.alert(
+                'No se pudo completar la acción',
+                err instanceof Error ? err.message : 'Ocurrió un error.',
+              );
+            } finally {
+              managingRef.current = false;
+              setManagingConversation(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleDelete = () => {
+    if (
+      !conversation ||
+      managingRef.current ||
+      sendingRef.current
+    ) {
+      return;
+    }
+
+    Alert.alert(
+      'Eliminar conversación',
+      'Desaparecerá de tu bandeja. Los mensajes y la conversación del otro participante se conservarán.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: async () => {
+            if (managingRef.current || sendingRef.current) return;
+
+            managingRef.current = true;
+            setManagingConversation(true);
+            setError('');
+
+            try {
+              await deleteConversation(conversation.id);
+              router.back();
+            } catch (err) {
+              Alert.alert(
+                'No se pudo eliminar',
+                err instanceof Error ? err.message : 'Ocurrió un error.',
+              );
+            } finally {
+              managingRef.current = false;
+              setManagingConversation(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const showConversationOptions = () => {
+    if (
+      !conversation ||
+      managingRef.current ||
+      sendingRef.current
+    ) {
+      return;
+    }
+
+    Alert.alert(
+      'Administrar conversación',
+      'Elegí qué querés hacer.',
+      [
+        {
+          text: conversation.archived ? 'Restaurar' : 'Archivar',
+          onPress: handleArchive,
+        },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: handleDelete,
+        },
+        { text: 'Cancelar', style: 'cancel' },
+      ],
+    );
   };
 
   const renderMessage = ({ item }: { item: ConversationMessage }) => {
@@ -342,6 +462,7 @@ export default function ChatScreen() {
           <Pressable
             style={styles.backIcon}
             onPress={() => router.back()}
+            disabled={managingConversation}
             accessibilityRole="button"
             accessibilityLabel="Volver a mensajes"
           >
@@ -363,6 +484,20 @@ export default function ChatScreen() {
               {conversation.profession}
             </Text>
           </View>
+
+          <Pressable
+            style={styles.optionsButton}
+            onPress={showConversationOptions}
+            disabled={managingConversation || sending}
+            accessibilityRole="button"
+            accessibilityLabel="Administrar conversación"
+          >
+            <Ionicons
+              name="ellipsis-vertical"
+              size={21}
+              color={C.text}
+            />
+          </Pressable>
 
           <View style={styles.brandMark}>
             <FormoLogo size={30} showWordmark={false} />
@@ -427,9 +562,6 @@ export default function ChatScreen() {
               contentContainerStyle={styles.messagesList}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
-              onContentSizeChange={(width, height) => {
-                // Mantiene visible el contenido más reciente.
-              }}
             />
           )}
         </View>
@@ -437,6 +569,15 @@ export default function ChatScreen() {
         {error ? (
           <View style={styles.inlineError}>
             <Text style={styles.inlineErrorText}>{error}</Text>
+          </View>
+        ) : null}
+
+        {managingConversation ? (
+          <View style={styles.managementStatus}>
+            <ActivityIndicator size="small" color={Brand.primary} />
+            <Text style={styles.managementStatusText}>
+              Actualizando conversación...
+            </Text>
           </View>
         ) : null}
 
@@ -451,17 +592,19 @@ export default function ChatScreen() {
               multiline
               maxLength={2000}
               selectionColor={Brand.primary}
-              editable={!sending}
+              editable={!sending && !managingConversation}
             />
 
             <Pressable
               style={[
                 styles.sendButton,
-                (!messageText.trim() || sending) &&
+                (!messageText.trim() || sending || managingConversation) &&
                   styles.sendButtonDisabled,
               ]}
               onPress={handleSendMessage}
-              disabled={!messageText.trim() || sending}
+              disabled={
+                !messageText.trim() || sending || managingConversation
+              }
               accessibilityRole="button"
               accessibilityLabel="Enviar mensaje"
             >
@@ -500,11 +643,11 @@ const styles = StyleSheet.create({
     borderBottomColor: C.border,
   },
   backIcon: {
-    width: 39,
+    width: 35,
     height: 42,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 8,
+    marginRight: 7,
   },
   avatar: {
     width: 46,
@@ -519,7 +662,7 @@ const styles = StyleSheet.create({
   },
   headerInfo: {
     flex: 1,
-    marginLeft: 12,
+    marginLeft: 10,
   },
   providerName: {
     fontSize: 14,
@@ -531,8 +674,14 @@ const styles = StyleSheet.create({
     color: C.textSecondary,
     marginTop: 4,
   },
+  optionsButton: {
+    width: 34,
+    height: 42,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   brandMark: {
-    marginLeft: 8,
+    marginLeft: 5,
   },
   serviceBanner: {
     flexDirection: 'row',
@@ -736,6 +885,19 @@ const styles = StyleSheet.create({
     color: C.textSecondary,
     marginTop: 8,
     marginLeft: 3,
+  },
+  managementStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+    paddingVertical: 10,
+    backgroundColor: C.backgroundElement,
+  },
+  managementStatusText: {
+    color: C.textSecondary,
+    fontSize: 11,
+    fontWeight: '600',
   },
   center: {
     flex: 1,
