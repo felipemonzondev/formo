@@ -18,6 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import FormoLogo from '@/components/formo-logo';
+import ProfileAvatar from '@/components/profile-avatar';
 import { Brand, Colors, Radius, Spacing } from '@/constants/theme';
 import { getMyServices } from '@/data/service-store';
 import { useAuth } from '@/contexts/auth-context';
@@ -498,13 +499,7 @@ export default function ProfileScreen() {
 
               <View style={styles.profileCard}>
                 <View style={styles.profileCardTop}>
-                  <View style={styles.avatar}>
-                    <Text style={styles.avatarText}>
-                      {initials}
-                    </Text>
-
-                    <View style={styles.avatarStatus} />
-                  </View>
+                  <ProfileAvatar initials={initials} />
 
                   <View style={styles.memberBadge}>
                     <Ionicons
@@ -1269,31 +1264,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-  },
-  avatar: {
-    width: 76,
-    height: 76,
-    borderRadius: 25,
-    backgroundColor: COLORS.backgroundSelected,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  avatarText: {
-    fontSize: 27,
-    fontWeight: '900',
-    color: COLORS.primary,
-  },
-  avatarStatus: {
-    position: 'absolute',
-    width: 15,
-    height: 15,
-    borderRadius: 8,
-    backgroundColor: Brand.turquoise,
-    borderWidth: 3,
-    borderColor: Brand.white,
-    right: -2,
-    bottom: 1,
   },
   memberBadge: {
     flexDirection: 'row',

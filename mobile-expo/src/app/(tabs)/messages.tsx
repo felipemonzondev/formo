@@ -10,6 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -199,11 +200,22 @@ export default function MessagesScreen() {
         accessibilityLabel={`Abrir conversación con ${item.providerName}`}
       >
         <View style={styles.avatar}>
-          <Ionicons
-            name="briefcase-outline"
-            size={25}
-            color={COLORS.primary}
-          />
+          {item.providerAvatarUrl ? (
+            <Image
+              source={{ uri: item.providerAvatarUrl }}
+              style={styles.avatarImage}
+              contentFit="cover"
+              transition={200}
+              cachePolicy="memory-disk"
+            />
+          ) : (
+            <Ionicons
+              name="briefcase-outline"
+              size={25}
+              color={COLORS.primary}
+            />
+          )}
+
           <View style={styles.avatarStatus} />
         </View>
 
@@ -642,6 +654,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 18,
   },
   avatarStatus: {
     position: 'absolute',

@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 
 import { Brand, Colors, Radius, Spacing } from '@/constants/theme';
 import { getServices } from '@/data/service-store';
@@ -401,11 +402,20 @@ export default function GlobalSearchScreen() {
                     onPress={() => openService(item.id)}
                   >
                     <View style={styles.serviceIcon}>
-                      <Ionicons
-                        name="briefcase-outline"
-                        size={23}
-                        color={COLORS.primary}
-                      />
+                      {item.avatarUrl ? (
+                        <Image
+                          source={{ uri: item.avatarUrl }}
+                          style={styles.serviceAvatarImage}
+                          contentFit="cover"
+                          transition={150}
+                        />
+                      ) : (
+                        <Ionicons
+                          name="briefcase-outline"
+                          size={23}
+                          color={COLORS.primary}
+                        />
+                      )}
                     </View>
 
                     <View style={styles.resultContent}>
@@ -774,6 +784,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#E8EFFD',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  serviceAvatarImage: {
+    width: '100%',
+    height: '100%',
   },
   businessIcon: {
     width: 46,

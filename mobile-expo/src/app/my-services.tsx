@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 
 import FormoLogo from '@/components/formo-logo';
 import {
@@ -98,7 +99,16 @@ export default function MyServicesScreen() {
     <View style={styles.serviceCard}>
       <View style={styles.cardTop}>
         <View style={styles.serviceIcon}>
-          <Text style={styles.serviceEmoji}>{item.emoji}</Text>
+          {item.avatarUrl ? (
+            <Image
+              source={{ uri: item.avatarUrl }}
+              style={styles.serviceAvatarImage}
+              contentFit="cover"
+              transition={150}
+            />
+          ) : (
+            <Text style={styles.serviceEmoji}>{item.emoji}</Text>
+          )}
         </View>
 
         <View style={styles.serviceInfo}>
@@ -540,6 +550,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
+    overflow: 'hidden',
+  },
+  serviceAvatarImage: {
+    width: '100%',
+    height: '100%',
   },
   serviceEmoji: {
     fontSize: 25,

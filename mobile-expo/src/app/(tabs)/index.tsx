@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 
 import FormoLogo from '@/components/formo-logo';
 import { Brand, Colors, Radius, Spacing } from '@/constants/theme';
@@ -639,13 +640,21 @@ export default function HomeScreen() {
                     } as never)
                   }
                 >
-                  <View style={styles.serviceResultIcon}>
-                    <Ionicons
-                      name="briefcase-outline"
-                      size={23}
-                      color={COLORS.primary}
+                  {service.avatarUrl ? (
+                    <Image
+                      source={{ uri: service.avatarUrl }}
+                      style={styles.serviceResultIcon}
+                      contentFit="cover"
                     />
-                  </View>
+                  ) : (
+                    <View style={styles.serviceResultIcon}>
+                      <Ionicons
+                        name="briefcase-outline"
+                        size={23}
+                        color={COLORS.primary}
+                      />
+                    </View>
+                  )}
 
                   <View style={styles.eventContent}>
                     <Text style={styles.cardTitle} numberOfLines={1}>
@@ -1059,6 +1068,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#E8EFFD',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   eventContent: {
     flex: 1,

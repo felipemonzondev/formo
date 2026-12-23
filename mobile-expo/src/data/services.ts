@@ -1,4 +1,3 @@
-
 export type Service = {
   id: string;
   name: string;
@@ -12,6 +11,8 @@ export type Service = {
   description: string;
   experience: string;
   availability: string;
+  ownerId?: string;
+  avatarUrl?: string | null;
 };
 
 export const services: Service[] = [

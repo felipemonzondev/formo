@@ -1,10 +1,10 @@
-
 import { supabase } from '@/lib/supabase';
 import type { Service } from '@/data/services';
 
 export type PublishedService = Service & {
   ownerId: string;
   createdAt: string;
+  avatarUrl: string | null;
 };
 
 type ServiceRow = {
@@ -31,6 +31,11 @@ type ProfileRow = {
   account_type: string | null;
 };
 
+type ProfileAvatarRow = {
+  user_id: string;
+  avatar_path: string;
+};
+
 const CATEGORY_EMOJIS: Record<string, string> = {
   Hogar: '🏠',
   Construcción: '🧱',
@@ -46,7 +51,10 @@ function getCategoryEmoji(category: string): string {
   return CATEGORY_EMOJIS[category] || '🛠️';
 }
 
-function mapService(row: ServiceRow): PublishedService {
+function mapService(
+  row: ServiceRow,
+  avatarUrl: string | null = null,
+): PublishedService {
   return {
     id: row.id,
     name: row.name,
@@ -63,7 +71,67 @@ function mapService(row: ServiceRow): PublishedService {
       row.availability || 'Consultar disponibilidad',
     ownerId: row.owner_id,
     createdAt: row.created_at,
+    avatarUrl,
   };
+}
+
+// Obtiene los avatares públicos de los propietarios.
+async function getAvatarUrls(
+  userIds: string[],
+): Promise<Map<string, string>> {
+  const uniqueUserIds = [...new Set(userIds)].filter(Boolean);
+  const avatarUrls = new Map<string, string>();
+
+  if (uniqueUserIds.length === 0) {
+    return avatarUrls;
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('profile_avatars')
+      .select('user_id, avatar_path')
+      .in('user_id', uniqueUserIds);
+
+    if (error) {
+      console.warn('No se pudieron cargar los avatares:', error);
+      return avatarUrls;
+    }
+
+    const rows = (data || []) as ProfileAvatarRow[];
+
+    for (const row of rows) {
+      if (!row.avatar_path) continue;
+
+      const { data: publicUrlData } = supabase.storage
+        .from('profile-avatars')
+        .getPublicUrl(row.avatar_path);
+
+      if (publicUrlData?.publicUrl) {
+        avatarUrls.set(row.user_id, publicUrlData.publicUrl);
+      }
+    }
+  } catch (error) {
+    console.warn('Error al obtener los avatares:', error);
+  }
+
+  return avatarUrls;
+}
+
+// Convierte publicaciones y les incorpora el avatar de su propietario.
+async function mapServices(
+  rows: ServiceRow[],
+): Promise<PublishedService[]> {
+  if (rows.length === 0) {
+    return [];
+  }
+
+  const avatarUrls = await getAvatarUrls(
+    rows.map((row) => row.owner_id),
+  );
+
+  return rows.map((row) =>
+    mapService(row, avatarUrls.get(row.owner_id) || null),
+  );
 }
 
 function mapChanges(
@@ -170,7 +238,7 @@ export async function getServices(): Promise<Service[]> {
     throw error;
   }
 
-  return ((data || []) as ServiceRow[]).map(mapService);
+  return mapServices((data || []) as ServiceRow[]);
 }
 
 // Obtiene una publicación por su identificador.
@@ -191,7 +259,9 @@ export async function getService(
     return undefined;
   }
 
-  return mapService(data as ServiceRow);
+  const results = await mapServices([data as ServiceRow]);
+
+  return results[0];
 }
 
 // Obtiene las publicaciones del usuario autenticado.
@@ -219,7 +289,7 @@ export async function getMyServices(): Promise<PublishedService[]> {
     throw error;
   }
 
-  return ((data || []) as ServiceRow[]).map(mapService);
+  return mapServices((data || []) as ServiceRow[]);
 }
 
 // Crea una publicación en Supabase.
@@ -268,7 +338,9 @@ export async function createService(
     throw error;
   }
 
-  return mapService(created as ServiceRow);
+  const results = await mapServices([created as ServiceRow]);
+
+  return results[0];
 }
 
 // Actualiza una publicación propia.
@@ -296,7 +368,9 @@ export async function updateService(
     throw error;
   }
 
-  return mapService(data as ServiceRow);
+  const results = await mapServices([data as ServiceRow]);
+
+  return results[0];
 }
 
 // Elimina una publicación propia.

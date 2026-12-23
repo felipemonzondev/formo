@@ -1,4 +1,3 @@
-
 import { useCallback, useRef, useState } from 'react';
 import {
   router,
@@ -19,6 +18,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 
 import FormoLogo from '@/components/formo-logo';
 import { Brand, Colors, Radius, Spacing } from '@/constants/theme';
@@ -315,7 +315,16 @@ export default function ChatScreen() {
       >
         {!isMine && (
           <View style={styles.messageAvatar}>
-            <Ionicons name="person" size={13} color={Brand.primary} />
+            {conversation?.providerAvatarUrl ? (
+              <Image
+                source={{ uri: conversation.providerAvatarUrl }}
+                style={styles.messageAvatarImage}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+              />
+            ) : (
+              <Ionicons name="person" size={13} color={Brand.primary} />
+            )}
           </View>
         )}
 
@@ -470,9 +479,19 @@ export default function ChatScreen() {
           </Pressable>
 
           <View style={styles.avatar}>
-            <Text style={styles.avatarEmoji}>
-              {conversation.serviceEmoji}
-            </Text>
+            {conversation.providerAvatarUrl ? (
+              <Image
+                source={{ uri: conversation.providerAvatarUrl }}
+                style={styles.headerAvatarImage}
+                contentFit="cover"
+                transition={200}
+                cachePolicy="memory-disk"
+              />
+            ) : (
+              <Text style={styles.avatarEmoji}>
+                {conversation.serviceEmoji}
+              </Text>
+            )}
           </View>
 
           <View style={styles.headerInfo}>
@@ -656,6 +675,11 @@ const styles = StyleSheet.create({
     backgroundColor: C.backgroundSelected,
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
+  },
+  headerAvatarImage: {
+    width: '100%',
+    height: '100%',
   },
   avatarEmoji: {
     fontSize: 23,
@@ -731,6 +755,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 2,
+    overflow: 'hidden',
+  },
+  messageAvatarImage: {
+    width: '100%',
+    height: '100%',
   },
   messageBubble: {
     maxWidth: '82%',

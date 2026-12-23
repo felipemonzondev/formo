@@ -14,6 +14,7 @@ export type Conversation = {
   serviceId: string;
   providerId: string;
   providerName: string;
+  providerAvatarUrl: string | null;
   profession: string;
   serviceEmoji: string;
   lastMessage: string;
@@ -49,6 +50,11 @@ type MessageRow = {
   created_at: string;
 };
 
+type ProfileAvatarRow = {
+  user_id: string;
+  avatar_path: string;
+};
+
 const CONVERSATION_FIELDS =
   'id, service_id, customer_id, provider_id, customer_name, provider_name, profession, service_emoji, last_message, updated_at';
 
@@ -56,10 +62,47 @@ function normalizeId(value: string): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+function getAvatarPublicUrl(path: string): string {
+  const { data } = supabase.storage
+    .from('profile-avatars')
+    .getPublicUrl(path);
+
+  return data.publicUrl;
+}
+
+async function getAvatarUrls(
+  userIds: string[],
+): Promise<Map<string, string>> {
+  const uniqueIds = [...new Set(userIds.filter(Boolean))];
+
+  if (uniqueIds.length === 0) {
+    return new Map();
+  }
+
+  const { data, error } = await supabase
+    .from('profile_avatars')
+    .select('user_id, avatar_path')
+    .in('user_id', uniqueIds);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const avatars = (data || []) as ProfileAvatarRow[];
+
+  return new Map(
+    avatars.map((avatar) => [
+      avatar.user_id,
+      getAvatarPublicUrl(avatar.avatar_path),
+    ]),
+  );
+}
+
 function mapConversation(
   row: ConversationRow,
   state: ConversationStateRow | null,
   currentUserId: string,
+  avatarUrl: string | null = null,
   messages: ConversationMessage[] = [],
 ): Conversation {
   const isProvider = row.provider_id === currentUserId;
@@ -69,6 +112,7 @@ function mapConversation(
     serviceId: row.service_id,
     providerId: isProvider ? row.customer_id : row.provider_id,
     providerName: isProvider ? row.customer_name : row.provider_name,
+    providerAvatarUrl: avatarUrl,
     profession: row.profession,
     serviceEmoji: row.service_emoji || '💼',
     lastMessage: row.last_message || '',
@@ -148,25 +192,39 @@ export async function getConversations(
     states.map((state) => [state.conversation_id, state]),
   );
 
-  return rows
-    .filter((row) => {
-      const state = statesByConversation.get(row.id);
+  const visibleRows = rows.filter((row) => {
+    const state = statesByConversation.get(row.id);
 
-      if (state?.deleted_at != null) {
-        return false;
-      }
+    if (state?.deleted_at != null) {
+      return false;
+    }
 
-      const isArchived = state?.archived_at != null;
+    const isArchived = state?.archived_at != null;
 
-      return archivedOnly ? isArchived : !isArchived;
-    })
-    .map((row) =>
-      mapConversation(
-        row,
-        statesByConversation.get(row.id) || null,
-        currentUserId,
-      ),
+    return archivedOnly ? isArchived : !isArchived;
+  });
+
+  const otherParticipantIds = visibleRows.map((row) =>
+    row.provider_id === currentUserId
+      ? row.customer_id
+      : row.provider_id,
+  );
+
+  const avatarUrls = await getAvatarUrls(otherParticipantIds);
+
+  return visibleRows.map((row) => {
+    const otherParticipantId =
+      row.provider_id === currentUserId
+        ? row.customer_id
+        : row.provider_id;
+
+    return mapConversation(
+      row,
+      statesByConversation.get(row.id) || null,
+      currentUserId,
+      avatarUrls.get(otherParticipantId) || null,
     );
+  });
 }
 
 export async function getConversation(
@@ -221,6 +279,13 @@ export async function getConversation(
     return undefined;
   }
 
+  const otherParticipantId =
+    row.provider_id === currentUserId
+      ? row.customer_id
+      : row.provider_id;
+
+  const avatarUrls = await getAvatarUrls([otherParticipantId]);
+
   const { data: messagesData, error: messagesError } =
     await supabase
       .from('messages')
@@ -236,7 +301,13 @@ export async function getConversation(
     mapMessage(message as MessageRow),
   );
 
-  return mapConversation(row, state, currentUserId, messages);
+  return mapConversation(
+    row,
+    state,
+    currentUserId,
+    avatarUrls.get(otherParticipantId) || null,
+    messages,
+  );
 }
 
 export async function startConversation(

@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 
 import FormoLogo from '@/components/formo-logo';
 import { Brand, Colors, Radius, Spacing } from '@/constants/theme';
@@ -230,12 +231,22 @@ export default function ServiceDetailScreen() {
 
           <View style={styles.providerRow}>
             <View style={styles.providerAvatar}>
-              <Ionicons
-                name="person"
-                size={17}
-                color={Brand.primary}
-              />
+              {service.avatarUrl ? (
+                <Image
+                  source={{ uri: service.avatarUrl }}
+                  style={styles.providerAvatarImage}
+                  contentFit="cover"
+                  transition={150}
+                />
+              ) : (
+                <Ionicons
+                  name="person"
+                  size={17}
+                  color={Brand.primary}
+                />
+              )}
             </View>
+
             <Text style={styles.providerName}>{service.name}</Text>
           </View>
 
@@ -497,6 +508,11 @@ const styles = StyleSheet.create({
     backgroundColor: C.backgroundSelected,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  providerAvatarImage: {
+    width: '100%',
+    height: '100%',
   },
   providerName: {
     color: C.textSecondary,

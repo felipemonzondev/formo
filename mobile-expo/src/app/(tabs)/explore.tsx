@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 
 import FormoLogo from '@/components/formo-logo';
 import { Brand, Colors, Radius, Spacing } from '@/constants/theme';
@@ -325,11 +326,19 @@ export default function ExploreScreen() {
                       onPress={() => openService(service.id)}
                     >
                       <View style={styles.featuredTop}>
-                        <View style={styles.avatar}>
-                          <Text style={styles.avatarEmoji}>
-                            {service.emoji}
-                          </Text>
-                        </View>
+                        {service.avatarUrl ? (
+                          <Image
+                            source={{ uri: service.avatarUrl }}
+                            style={styles.avatar}
+                            contentFit="cover"
+                          />
+                        ) : (
+                          <View style={styles.avatar}>
+                            <Text style={styles.avatarEmoji}>
+                              {service.emoji}
+                            </Text>
+                          </View>
+                        )}
 
                         <View style={styles.featuredBadge}>
                           <Ionicons
@@ -402,9 +411,19 @@ export default function ExploreScreen() {
             ]}
             onPress={() => openService(item.id)}
           >
-            <View style={styles.serviceAvatar}>
-              <Text style={styles.serviceEmoji}>{item.emoji}</Text>
-            </View>
+            {item.avatarUrl ? (
+              <Image
+                source={{ uri: item.avatarUrl }}
+                style={styles.serviceAvatar}
+                contentFit="cover"
+              />
+            ) : (
+              <View style={styles.serviceAvatar}>
+                <Text style={styles.serviceEmoji}>
+                  {item.emoji}
+                </Text>
+              </View>
+            )}
 
             <View style={styles.serviceInfo}>
               <Text style={styles.serviceProfession}>
@@ -687,6 +706,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   avatarEmoji: {
     fontSize: 24,
@@ -754,6 +774,7 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   serviceEmoji: {
     fontSize: 25,
